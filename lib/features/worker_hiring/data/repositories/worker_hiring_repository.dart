@@ -1,9 +1,12 @@
 import 'dart:typed_data';
 
+import '../../domain/work_booking_input.dart';
+import '../../domain/worker_booking_action.dart';
 import '../../domain/worker_profile_input.dart';
 import '../../domain/worker_verification_status.dart';
 import '../models/public_worker_profile_model.dart';
 import '../models/public_worker_search_result.dart';
+import '../models/work_booking_model.dart';
 import '../models/worker_profile_model.dart';
 
 /// Contract for Work Hire data access.
@@ -55,6 +58,28 @@ abstract class WorkerHiringRepository {
 
   /// Loads one public worker profile, or null when not publicly listed.
   Future<PublicWorkerProfileModel?> getPublicWorker(String id);
+
+  /// Creates a hire request against a public worker.
+  ///
+  /// Customer identity, worker snapshots, daily salary, estimated total and
+  /// initial `PENDING` status are filled by database triggers. The matching
+  /// `work_payments` row is created automatically by the database as well.
+  Future<WorkBookingModel> createBooking(WorkBookingInput input);
+
+  /// Loads a booking visible to the signed-in participant, or null when it
+  /// does not exist or is hidden by row-level security.
+  Future<WorkBookingModel?> getBooking(String id);
+
+  /// Applies a guarded lifecycle transition to a booking.
+  ///
+  /// [reason] is required for [WorkerBookingAction.reject] and ignored for
+  /// other actions. Ownership, allowed transition and snapshot immutability
+  /// are enforced by the database trigger and RLS policies.
+  Future<WorkBookingModel> updateBookingStatus({
+    required String bookingId,
+    required WorkerBookingAction action,
+    String? reason,
+  });
 
   /// Uploads a public profile photo into the caller's own storage folder and
   /// returns the storage path inside the `work-hire-photos` bucket.

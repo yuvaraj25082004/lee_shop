@@ -12,6 +12,7 @@ import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/price_text.dart';
 import '../../data/models/public_worker_profile_model.dart';
+import '../../data/models/worker_profile_model.dart';
 import '../../data/repositories/worker_hiring_repository.dart';
 import '../providers/worker_hiring_providers.dart';
 import '../widgets/worker_profile_photo.dart';
@@ -20,7 +21,7 @@ import '../widgets/worker_verified_badge.dart';
 /// Safe public worker profile loaded from `public.worker_public_profiles`.
 ///
 /// Never receives or displays the worker's mobile number, review metadata or
-/// customer data. The Hire button is a placeholder until the booking phase.
+/// customer data. The Hire button opens the booking form for public workers.
 class WorkerPublicProfileScreen extends ConsumerWidget {
   const WorkerPublicProfileScreen({super.key, required this.workerId});
 
@@ -61,6 +62,9 @@ class WorkerPublicProfileScreen extends ConsumerWidget {
     final AsyncValue<PublicWorkerProfileModel?> profileState = ref.watch(
       publicWorkerProfileProvider(workerId),
     );
+    final AsyncValue<WorkerProfileModel?> myProfile = ref.watch(
+      myWorkerProfileProvider,
+    );
     return Scaffold(
       appBar: _ProfileAppBar(
         onRefresh: () => ref.invalidate(publicWorkerProfileProvider(workerId)),
@@ -100,6 +104,7 @@ class WorkerPublicProfileScreen extends ConsumerWidget {
           return _ProfileBody(
             worker: worker,
             photoUrl: _photoUrlFor(repo, worker),
+            isOwnProfile: myProfile.value?.id == worker.id,
           );
         },
       ),
@@ -142,10 +147,15 @@ class _ProfileAppBar extends StatelessWidget implements PreferredSizeWidget {
 }
 
 class _ProfileBody extends StatelessWidget {
-  const _ProfileBody({required this.worker, required this.photoUrl});
+  const _ProfileBody({
+    required this.worker,
+    required this.photoUrl,
+    required this.isOwnProfile,
+  });
 
   final PublicWorkerProfileModel worker;
   final String? photoUrl;
+  final bool isOwnProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -158,7 +168,7 @@ class _ProfileBody extends StatelessWidget {
     final String additional = worker.additionalSkills.isEmpty
         ? 'None listed'
         : worker.additionalSkills.join(', ');
-    final bool canHire = worker.isPubliclyAvailable;
+    final bool canHire = worker.isPubliclyAvailable && !isOwnProfile;
 
     return ListView(
       key: const Key('worker_profile_body'),
@@ -253,16 +263,14 @@ class _ProfileBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         AppButton(
           key: const Key('worker_hire_button'),
-          label: canHire ? 'Hire this worker' : 'Currently unavailable',
+          label: isOwnProfile
+              ? 'This is your worker profile'
+              : canHire
+              ? 'Hire this worker'
+              : 'Currently unavailable',
           icon: Icons.handshake_outlined,
           onPressed: canHire
-              ? () {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      const SnackBar(content: Text('Hiring is coming soon.')),
-                    );
-                }
+              ? () => context.push(AppRoutes.workHireHireWorkerPath(worker.id))
               : null,
         ),
         const SizedBox(height: AppSpacing.xl),

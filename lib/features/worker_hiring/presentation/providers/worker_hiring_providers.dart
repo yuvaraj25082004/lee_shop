@@ -6,9 +6,12 @@ import '../../../../core/errors/error_mapper.dart';
 import '../../../../core/providers/supabase_provider.dart';
 import '../../data/models/public_worker_profile_model.dart';
 import '../../data/models/public_worker_search_result.dart';
+import '../../data/models/work_booking_model.dart';
 import '../../data/models/worker_profile_model.dart';
 import '../../data/repositories/supabase_worker_hiring_repository.dart';
 import '../../data/repositories/worker_hiring_repository.dart';
+import '../../domain/work_booking_input.dart';
+import '../../domain/worker_booking_action.dart';
 import '../../domain/worker_profile_input.dart';
 import '../../domain/worker_search_query.dart';
 import '../../domain/worker_verification_status.dart';
@@ -130,6 +133,84 @@ final publicWorkerProfileProvider =
       if (repo == null) return null;
       return repo.getPublicWorker(workerId);
     });
+
+/// Loads one booking visible to the signed-in participant.
+final workBookingProvider = FutureProvider.family<WorkBookingModel?, String>((
+  ref,
+  bookingId,
+) async {
+  final WorkerHiringRepository? repo = ref.watch(
+    workerHiringRepositoryProvider,
+  );
+  if (repo == null) return null;
+  return repo.getBooking(bookingId);
+});
+
+/// Orchestrates booking creation and guarded lifecycle actions.
+///
+/// While a request is in flight further calls return null without hitting
+/// the network, guarding against duplicate taps.
+class WorkerBookingController extends Notifier<AsyncValue<WorkBookingModel?>> {
+  @override
+  AsyncValue<WorkBookingModel?> build() => const AsyncValue.data(null);
+
+  Future<WorkBookingModel?> createBooking(WorkBookingInput input) {
+    return _run((WorkerHiringRepository repo) => repo.createBooking(input));
+  }
+
+  Future<WorkBookingModel?> applyAction({
+    required String bookingId,
+    required WorkerBookingAction action,
+    String? reason,
+  }) {
+    return _run(
+      (WorkerHiringRepository repo) => repo.updateBookingStatus(
+        bookingId: bookingId,
+        action: action,
+        reason: reason,
+      ),
+      invalidateBookingId: bookingId,
+    );
+  }
+
+  Future<WorkBookingModel?> _run(
+    Future<WorkBookingModel> Function(WorkerHiringRepository repo) action, {
+    String? invalidateBookingId,
+  }) async {
+    if (state.isLoading) return null;
+    final WorkerHiringRepository? repo = ref.read(
+      workerHiringRepositoryProvider,
+    );
+    if (repo == null) {
+      state = AsyncValue<WorkBookingModel?>.error(
+        const UnexpectedException(cause: 'Supabase is not configured.'),
+        StackTrace.current,
+      );
+      return null;
+    }
+    state = const AsyncValue<WorkBookingModel?>.loading();
+    try {
+      final WorkBookingModel booking = await action(repo);
+      state = AsyncValue<WorkBookingModel?>.data(booking);
+      if (invalidateBookingId != null) {
+        ref.invalidate(workBookingProvider(invalidateBookingId));
+      }
+      return booking;
+    } catch (error, stackTrace) {
+      state = AsyncValue<WorkBookingModel?>.error(
+        mapError(error, stackTrace: stackTrace),
+        stackTrace,
+      );
+      return null;
+    }
+  }
+}
+
+final NotifierProvider<WorkerBookingController, AsyncValue<WorkBookingModel?>>
+workerBookingControllerProvider =
+    NotifierProvider<WorkerBookingController, AsyncValue<WorkBookingModel?>>(
+      WorkerBookingController.new,
+    );
 
 enum WorkerSearchStatus { initial, loading, loaded, error }
 

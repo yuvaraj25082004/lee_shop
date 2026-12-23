@@ -8,7 +8,9 @@ import 'package:lee_shop/core/errors/app_exception.dart';
 import 'package:lee_shop/core/format/money.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/public_worker_profile_model.dart';
 import 'package:lee_shop/features/worker_hiring/presentation/providers/worker_hiring_providers.dart';
+import 'package:lee_shop/features/worker_hiring/presentation/screens/booking_detail_screen.dart';
 import 'package:lee_shop/features/worker_hiring/presentation/screens/find_workers_screen.dart';
+import 'package:lee_shop/features/worker_hiring/presentation/screens/hire_worker_screen.dart';
 import 'package:lee_shop/features/worker_hiring/presentation/screens/worker_public_profile_screen.dart';
 
 import 'fake_worker_hiring_repository.dart';
@@ -35,10 +37,20 @@ Future<GoRouter> _pumpFindWorkers(
         builder: (_, _) => const FindWorkersScreen(),
       ),
       GoRoute(
+        path: AppRoutes.workHireHireWorker,
+        builder: (_, GoRouterState state) =>
+            HireWorkerScreen(workerId: state.pathParameters['id'] ?? ''),
+      ),
+      GoRoute(
         path: AppRoutes.workHireWorkerProfile,
         builder: (_, GoRouterState state) => WorkerPublicProfileScreen(
           workerId: state.pathParameters['id'] ?? '',
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.workHireBookingDetail,
+        builder: (_, GoRouterState state) =>
+            BookingDetailScreen(bookingId: state.pathParameters['id'] ?? ''),
       ),
     ],
   );
@@ -343,7 +355,7 @@ void main() {
   });
 
   testWidgets(
-    'worker card opens profile, preserves search and shows hire placeholder',
+    'worker card opens profile, preserves search and opens hire form',
     (WidgetTester tester) async {
       final FakeWorkerHiringRepository repo = FakeWorkerHiringRepository(
         publicWorkers: <PublicWorkerProfileModel>[
@@ -382,7 +394,13 @@ void main() {
 
       await tester.tap(find.byKey(const Key('worker_hire_button')));
       await tester.pumpAndSettle();
-      expect(find.text('Hiring is coming soon.'), findsOneWidget);
+      expect(find.byType(HireWorkerScreen), findsOneWidget);
+      expect(find.byKey(const Key('booking_work_description')), findsOneWidget);
+      expect(find.text('Hiring is coming soon.'), findsNothing);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkerPublicProfileScreen), findsOneWidget);
 
       router.pop();
       await tester.pumpAndSettle();

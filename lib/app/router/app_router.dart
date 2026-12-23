@@ -15,7 +15,9 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../core/widgets/coming_soon_screen.dart';
+import '../../features/worker_hiring/presentation/screens/booking_detail_screen.dart';
 import '../../features/worker_hiring/presentation/screens/find_workers_screen.dart';
+import '../../features/worker_hiring/presentation/screens/hire_worker_screen.dart';
 import '../../features/worker_hiring/presentation/screens/marketplace_home_screen.dart';
 import '../../features/worker_hiring/presentation/screens/worker_public_profile_screen.dart';
 import '../../features/worker_hiring/presentation/screens/worker_registration_screen.dart';
@@ -106,10 +108,20 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const FindWorkersScreen(),
       ),
       GoRoute(
+        path: AppRoutes.workHireHireWorker,
+        builder: (_, GoRouterState state) =>
+            HireWorkerScreen(workerId: state.pathParameters['id'] ?? ''),
+      ),
+      GoRoute(
         path: AppRoutes.workHireWorkerProfile,
         builder: (_, GoRouterState state) => WorkerPublicProfileScreen(
           workerId: state.pathParameters['id'] ?? '',
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.workHireBookingDetail,
+        builder: (_, GoRouterState state) =>
+            BookingDetailScreen(bookingId: state.pathParameters['id'] ?? ''),
       ),
       GoRoute(
         path: AppRoutes.workHireRegister,

@@ -2,10 +2,16 @@
 
 import 'dart:typed_data';
 
+import 'package:lee_shop/core/errors/app_exception.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/public_worker_profile_model.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/public_worker_search_result.dart';
+import 'package:lee_shop/features/worker_hiring/data/models/work_booking_model.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/worker_profile_model.dart';
 import 'package:lee_shop/features/worker_hiring/data/repositories/worker_hiring_repository.dart';
+import 'package:lee_shop/features/worker_hiring/domain/work_booking_input.dart';
+import 'package:lee_shop/features/worker_hiring/domain/worker_booking_action.dart';
+import 'package:lee_shop/features/worker_hiring/domain/worker_booking_status.dart';
+import 'package:lee_shop/features/worker_hiring/domain/worker_payment_method.dart';
 import 'package:lee_shop/features/worker_hiring/domain/worker_profile_input.dart';
 import 'package:lee_shop/features/worker_hiring/domain/worker_verification_status.dart';
 
@@ -77,6 +83,51 @@ PublicWorkerProfileModel fakePublicWorker({
   );
 }
 
+WorkBookingModel fakeBooking({
+  String id = 'b1',
+  String customerId = 'u1',
+  String customerName = 'Test Customer',
+  String workerProfileId = 'w1',
+  String workerUserId = 'worker_user_w1',
+  String workerName = 'Ravi Kumar',
+  String workerPrimarySkill = 'Electrician',
+  String workDescription = 'Fix wiring in the kitchen and hall.',
+  String workLocation = 'Chennai',
+  DateTime? workDate,
+  int numberOfDays = 2,
+  String contactNumber = '9876543210',
+  String? additionalInstructions,
+  WorkerPaymentMethod paymentMethod = WorkerPaymentMethod.cash,
+  int dailySalaryPaise = 80000,
+  int? estimatedTotalPaise,
+  WorkerBookingStatus status = WorkerBookingStatus.pending,
+  String? statusReason,
+}) {
+  final DateTime now = DateTime.utc(2026, 1, 1);
+  return WorkBookingModel(
+    id: id,
+    customerId: customerId,
+    customerName: customerName,
+    workerProfileId: workerProfileId,
+    workerUserId: workerUserId,
+    workerName: workerName,
+    workerPrimarySkill: workerPrimarySkill,
+    workDescription: workDescription,
+    workLocation: workLocation,
+    workDate: workDate ?? DateTime(2026, 12, 25),
+    numberOfDays: numberOfDays,
+    contactNumber: contactNumber,
+    additionalInstructions: additionalInstructions,
+    paymentMethod: paymentMethod,
+    dailySalaryPaise: dailySalaryPaise,
+    estimatedTotalPaise: estimatedTotalPaise ?? dailySalaryPaise * numberOfDays,
+    status: status,
+    statusReason: statusReason,
+    createdAt: now,
+    updatedAt: now,
+  );
+}
+
 bool _sameList(List<String> a, List<String> b) {
   if (a.length != b.length) return false;
   for (int i = 0; i < a.length; i++) {
@@ -97,14 +148,19 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
     this.moderationError,
     this.publicSearchError,
     this.publicProfileError,
+    this.createBookingError,
+    this.bookingError,
+    this.bookingStatusError,
     this.delay = Duration.zero,
     List<WorkerProfileModel>? pending,
     List<WorkerProfileModel>? approved,
     List<PublicWorkerProfileModel>? publicWorkers,
+    List<WorkBookingModel>? bookings,
   }) : _profile = profile,
        pendingWorkers = pending ?? <WorkerProfileModel>[],
        approvedWorkers = approved ?? <WorkerProfileModel>[],
-       publicWorkers = publicWorkers ?? const <PublicWorkerProfileModel>[];
+       publicWorkers = publicWorkers ?? const <PublicWorkerProfileModel>[],
+       bookings = bookings ?? <WorkBookingModel>[];
 
   @override
   final String? currentUserId;
@@ -117,19 +173,31 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
   Object? moderationError;
   Object? publicSearchError;
   Object? publicProfileError;
+  Object? createBookingError;
+  Object? bookingError;
+  Object? bookingStatusError;
   Duration delay;
 
   List<WorkerProfileModel> pendingWorkers;
   List<WorkerProfileModel> approvedWorkers;
   List<PublicWorkerProfileModel> publicWorkers;
+  List<WorkBookingModel> bookings;
 
   int profileCalls = 0;
   int saveCalls = 0;
   int availabilityCalls = 0;
   int publicSearchCalls = 0;
   int publicProfileCalls = 0;
+  int createBookingCalls = 0;
+  int getBookingCalls = 0;
+  int updateBookingStatusCalls = 0;
   String? lastPublicProfileId;
+  String? lastBookingId;
+  WorkBookingInput? lastBookingInput;
   WorkerProfileInput? lastInput;
+  final List<({String bookingId, WorkerBookingAction action, String? reason})>
+  bookingStatusCalls =
+      <({String bookingId, WorkerBookingAction action, String? reason})>[];
   String? uploadedFileName;
   final List<({String workerId, WorkerAdminAction action, String? reason})>
   moderationCalls =
@@ -370,6 +438,151 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
       if (worker.id == id) return worker;
     }
     return null;
+  }
+
+  String _nextBookingId() {
+    int index = bookings.length + 1;
+    while (bookings.any((WorkBookingModel b) => b.id == 'b$index')) {
+      index++;
+    }
+    return 'b$index';
+  }
+
+  @override
+  Future<WorkBookingModel> createBooking(WorkBookingInput input) async {
+    createBookingCalls++;
+    lastBookingInput = input;
+    await _wait();
+    if (createBookingError != null) throw createBookingError!;
+    if (currentUserId == null) {
+      throw const AuthFailureException(
+        'Sign in again before creating a booking.',
+      );
+    }
+    PublicWorkerProfileModel? worker;
+    for (final PublicWorkerProfileModel item in publicWorkers) {
+      if (item.id == input.workerProfileId) {
+        worker = item;
+        break;
+      }
+    }
+    if (worker == null || !worker.isPubliclyAvailable) {
+      throw const ValidationFailureException(
+        'This worker is not currently available for booking.',
+      );
+    }
+    final DateTime now = DateTime.utc(2026, 1, 2);
+    final WorkBookingModel booking = WorkBookingModel(
+      id: _nextBookingId(),
+      customerId: currentUserId!,
+      customerName: 'Test Customer',
+      workerProfileId: worker.id,
+      workerUserId: 'worker_user_${worker.id}',
+      workerName: worker.fullName,
+      workerPrimarySkill: worker.primarySkill,
+      workDescription: input.workDescription,
+      workLocation: input.workLocation,
+      workDate: input.workDate,
+      numberOfDays: input.numberOfDays,
+      contactNumber: input.contactNumber,
+      additionalInstructions: input.additionalInstructions,
+      paymentMethod: input.paymentMethod,
+      dailySalaryPaise: worker.expectedDailySalaryPaise,
+      estimatedTotalPaise: worker.expectedDailySalaryPaise * input.numberOfDays,
+      status: WorkerBookingStatus.pending,
+      statusReason: null,
+      createdAt: now,
+      updatedAt: now,
+    );
+    bookings.add(booking);
+    return booking;
+  }
+
+  @override
+  Future<WorkBookingModel?> getBooking(String id) async {
+    getBookingCalls++;
+    lastBookingId = id;
+    await _wait();
+    if (bookingError != null) throw bookingError!;
+    if (currentUserId == null) return null;
+    for (final WorkBookingModel booking in bookings) {
+      if (booking.id == id && booking.isParticipant(currentUserId)) {
+        return booking;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<WorkBookingModel> updateBookingStatus({
+    required String bookingId,
+    required WorkerBookingAction action,
+    String? reason,
+  }) async {
+    updateBookingStatusCalls++;
+    lastBookingId = bookingId;
+    bookingStatusCalls.add((
+      bookingId: bookingId,
+      action: action,
+      reason: reason,
+    ));
+    await _wait();
+    if (bookingStatusError != null) throw bookingStatusError!;
+    if (currentUserId == null) {
+      throw const AuthFailureException('Sign in again before updating.');
+    }
+    if (action.requiresReason) {
+      final String trimmed = reason?.trim() ?? '';
+      if (trimmed.isEmpty) {
+        throw const ValidationFailureException(
+          'Enter a reason for rejecting this request.',
+        );
+      }
+      if (trimmed.length > 500) {
+        throw const ValidationFailureException(
+          'Use 500 characters or fewer for the reason.',
+        );
+      }
+    }
+    final int index = bookings.indexWhere(
+      (WorkBookingModel b) => b.id == bookingId,
+    );
+    if (index < 0) {
+      throw const NotFoundException('That record could not be found.');
+    }
+    final WorkBookingModel current = bookings[index];
+    if (!current.isParticipant(currentUserId)) {
+      throw const PermissionDeniedException();
+    }
+    if (current.isCustomer(currentUserId)) {
+      if (!(current.status == WorkerBookingStatus.pending &&
+          action == WorkerBookingAction.cancel)) {
+        throw const ValidationFailureException(
+          'Customer can only cancel a pending booking.',
+        );
+      }
+    } else if (current.isWorker(currentUserId)) {
+      final bool allowed =
+          ((current.status == WorkerBookingStatus.pending &&
+              (action == WorkerBookingAction.accept ||
+                  action == WorkerBookingAction.reject)) ||
+          (current.status == WorkerBookingStatus.accepted &&
+              action == WorkerBookingAction.start) ||
+          (current.status == WorkerBookingStatus.inProgress &&
+              action == WorkerBookingAction.complete));
+      if (!allowed) {
+        throw const ValidationFailureException(
+          'Invalid booking status transition.',
+        );
+      }
+    }
+    final WorkBookingModel updated = current.copyWith(
+      status: action.targetStatus,
+      statusReason: action.requiresReason ? reason!.trim() : null,
+      updatedAt: DateTime.utc(2026, 1, 3),
+    );
+    bookings[index] = updated;
+    return updated;
   }
 
   @override

@@ -5,11 +5,14 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/errors/app_exception.dart';
+import '../../domain/work_booking_input.dart';
+import '../../domain/worker_booking_action.dart';
 import '../../domain/worker_profile_input.dart';
 import '../../domain/worker_skills.dart';
 import '../../domain/worker_verification_status.dart';
 import '../models/public_worker_profile_model.dart';
 import '../models/public_worker_search_result.dart';
+import '../models/work_booking_model.dart';
 import '../models/worker_profile_model.dart';
 import 'worker_hiring_repository.dart';
 
@@ -27,12 +30,20 @@ class SupabaseWorkerHiringRepository implements WorkerHiringRepository {
 
   static const String _profilesTable = 'worker_profiles';
   static const String _publicProfilesView = 'worker_public_profiles';
+  static const String _bookingsTable = 'work_bookings';
   static const String _photoBucket = 'work-hire-photos';
   static const String _publicColumns =
       'id, full_name, primary_skill, additional_skills, description, '
       'expected_daily_salary_paise, work_location, profile_photo_path, '
       'years_experience, is_available, verification_status, created_at, '
       'updated_at';
+  static const String _bookingColumns =
+      'id, customer_id, customer_name, worker_profile_id, worker_user_id, '
+      'worker_name, worker_primary_skill, work_description, work_location, '
+      'work_date, number_of_days, contact_number, additional_instructions, '
+      'payment_method, daily_salary_paise, estimated_total_paise, status, '
+      'status_reason, created_at, updated_at';
+  static final RegExp _mobilePattern = RegExp(r'^[6-9][0-9]{9}$');
 
   @override
   String? get currentUserId => _client.auth.currentUser?.id;
@@ -215,6 +226,117 @@ class SupabaseWorkerHiringRepository implements WorkerHiringRepository {
         .maybeSingle();
     if (row == null) return null;
     return PublicWorkerProfileModel.fromJson(row);
+  }
+
+  @override
+  Future<WorkBookingModel> createBooking(WorkBookingInput input) async {
+    _requireUserId();
+    final String description = input.workDescription.trim();
+    if (description.length < 5 || description.length > 1000) {
+      throw const ValidationFailureException(
+        'Describe the work in 5 to 1000 characters.',
+      );
+    }
+    final String location = input.workLocation.trim();
+    if (location.length < 2 || location.length > 200) {
+      throw const ValidationFailureException(
+        'Enter a work location between 2 and 200 characters.',
+      );
+    }
+    if (input.numberOfDays < 1 || input.numberOfDays > 30) {
+      throw const ValidationFailureException(
+        'Number of days must be between 1 and 30.',
+      );
+    }
+    if (!_mobilePattern.hasMatch(input.contactNumber)) {
+      throw const ValidationFailureException(
+        'Enter a valid 10-digit mobile number.',
+      );
+    }
+    final String instructions = input.additionalInstructions?.trim() ?? '';
+    if (instructions.length > 1000) {
+      throw const ValidationFailureException(
+        'Use 1000 characters or fewer for additional instructions.',
+      );
+    }
+    if (!input.paymentMethod.isSelectable) {
+      throw const ValidationFailureException('Choose Cash or UPI.');
+    }
+    if (input.workerProfileId.trim().isEmpty) {
+      throw const ValidationFailureException('Worker not found.');
+    }
+
+    try {
+      final Map<String, dynamic> row = await _client
+          .from(_bookingsTable)
+          .insert(input.toRow())
+          .select(_bookingColumns)
+          .single();
+      return WorkBookingModel.fromJson(row);
+    } on PostgrestException catch (error) {
+      // Unique index prevents duplicate active bookings for the same customer
+      // + worker + work date. Replace the raw constraint text with clear copy.
+      if (error.code == '23505') {
+        throw const ValidationFailureException(
+          'You already have an active booking for this worker on that date.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<WorkBookingModel?> getBooking(String id) async {
+    if (currentUserId == null) return null;
+    final String bookingId = id.trim();
+    if (bookingId.isEmpty) return null;
+    final Map<String, dynamic>? row = await _client
+        .from(_bookingsTable)
+        .select(_bookingColumns)
+        .eq('id', bookingId)
+        .maybeSingle();
+    if (row == null) return null;
+    return WorkBookingModel.fromJson(row);
+  }
+
+  @override
+  Future<WorkBookingModel> updateBookingStatus({
+    required String bookingId,
+    required WorkerBookingAction action,
+    String? reason,
+  }) async {
+    _requireUserId();
+    final String id = bookingId.trim();
+    if (id.isEmpty) {
+      throw const ValidationFailureException('Booking not found.');
+    }
+
+    String? statusReason;
+    if (action.requiresReason) {
+      final String trimmedReason = reason?.trim() ?? '';
+      if (trimmedReason.isEmpty) {
+        throw const ValidationFailureException(
+          'Enter a reason for rejecting this request.',
+        );
+      }
+      if (trimmedReason.length > 500) {
+        throw const ValidationFailureException(
+          'Use 500 characters or fewer for the reason.',
+        );
+      }
+      statusReason = trimmedReason;
+    }
+
+    final Map<String, dynamic> row = await _client
+        .from(_bookingsTable)
+        .update(<String, dynamic>{
+          'status': action.targetStatusValue,
+          'status_reason': statusReason,
+        })
+        .eq('id', id)
+        .select(_bookingColumns)
+        .single();
+    return WorkBookingModel.fromJson(row);
   }
 
   @override
