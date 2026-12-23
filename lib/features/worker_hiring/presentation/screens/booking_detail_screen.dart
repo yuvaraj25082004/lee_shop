@@ -17,6 +17,7 @@ import '../../data/repositories/worker_hiring_repository.dart';
 import '../../domain/worker_booking_action.dart';
 import '../../domain/worker_booking_status.dart';
 import '../providers/worker_hiring_providers.dart';
+import '../widgets/booking_payment_card.dart';
 
 /// Booking detail and lifecycle actions for a customer or assigned worker.
 ///
@@ -44,6 +45,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
 
   Future<void> _refresh() async {
     ref.invalidate(workBookingProvider(widget.bookingId));
+    ref.invalidate(workPaymentProvider(widget.bookingId));
   }
 
   Future<void> _runAction(
@@ -394,6 +396,8 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
+        BookingPaymentCard(bookingId: booking.id, currentUserId: currentUserId),
+        const SizedBox(height: AppSpacing.md),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -561,7 +565,10 @@ class _BookingStatusBadge extends StatelessWidget {
     };
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(999),
@@ -614,7 +621,7 @@ class _RejectBookingDialogState extends State<_RejectBookingDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const Text('Tell the customer why you cannot take this work.'),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           TextField(
             key: const Key('booking_reject_reason'),
             controller: _reason,

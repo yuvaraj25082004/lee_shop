@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_spacing.dart';
+
 /// Compact "Verified" pill for approved public worker profiles.
 class WorkerVerifiedBadge extends StatelessWidget {
   const WorkerVerifiedBadge({super.key});
@@ -10,7 +12,10 @@ class WorkerVerifiedBadge extends StatelessWidget {
     final TextTheme text = Theme.of(context).textTheme;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: colors.primaryContainer,
         borderRadius: BorderRadius.circular(999),
@@ -23,7 +28,7 @@ class WorkerVerifiedBadge extends StatelessWidget {
             size: 14,
             color: colors.onPrimaryContainer,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: AppSpacing.xs),
           Text(
             'Verified',
             style: text.labelSmall?.copyWith(color: colors.onPrimaryContainer),

@@ -7,6 +7,7 @@ import '../../domain/worker_verification_status.dart';
 import '../models/public_worker_profile_model.dart';
 import '../models/public_worker_search_result.dart';
 import '../models/work_booking_model.dart';
+import '../models/work_payment_model.dart';
 import '../models/worker_profile_model.dart';
 
 /// Contract for Work Hire data access.
@@ -79,6 +80,20 @@ abstract class WorkerHiringRepository {
     required String bookingId,
     required WorkerBookingAction action,
     String? reason,
+  });
+
+  /// Loads the payment record for a booking visible to the signed-in
+  /// participant, or null when it does not exist or is hidden by RLS.
+  Future<WorkPaymentModel?> getPayment(String bookingId);
+
+  /// Marks a pending booking payment as received for the assigned worker.
+  ///
+  /// Only `status` and optional `confirmation_details` are written. Amount,
+  /// method, participants and receipt metadata are enforced by the database
+  /// trigger and RLS policies.
+  Future<WorkPaymentModel> markPaymentReceived({
+    required String bookingId,
+    String? confirmationDetails,
   });
 
   /// Uploads a public profile photo into the caller's own storage folder and

@@ -13,6 +13,7 @@ import '../../domain/worker_verification_status.dart';
 import '../models/public_worker_profile_model.dart';
 import '../models/public_worker_search_result.dart';
 import '../models/work_booking_model.dart';
+import '../models/work_payment_model.dart';
 import '../models/worker_profile_model.dart';
 import 'worker_hiring_repository.dart';
 
@@ -31,6 +32,7 @@ class SupabaseWorkerHiringRepository implements WorkerHiringRepository {
   static const String _profilesTable = 'worker_profiles';
   static const String _publicProfilesView = 'worker_public_profiles';
   static const String _bookingsTable = 'work_bookings';
+  static const String _paymentsTable = 'work_payments';
   static const String _photoBucket = 'work-hire-photos';
   static const String _publicColumns =
       'id, full_name, primary_skill, additional_skills, description, '
@@ -43,6 +45,10 @@ class SupabaseWorkerHiringRepository implements WorkerHiringRepository {
       'work_date, number_of_days, contact_number, additional_instructions, '
       'payment_method, daily_salary_paise, estimated_total_paise, status, '
       'status_reason, created_at, updated_at';
+  static const String _paymentColumns =
+      'id, booking_id, customer_id, worker_user_id, amount_paise, '
+      'payment_method, status, received_at, received_by, '
+      'confirmation_details, created_at, updated_at';
   static final RegExp _mobilePattern = RegExp(r'^[6-9][0-9]{9}$');
 
   @override
@@ -340,6 +346,58 @@ class SupabaseWorkerHiringRepository implements WorkerHiringRepository {
   }
 
   @override
+  Future<WorkPaymentModel?> getPayment(String bookingId) async {
+    if (currentUserId == null) return null;
+    final String id = bookingId.trim();
+    if (id.isEmpty) return null;
+    final Map<String, dynamic>? row = await _client
+        .from(_paymentsTable)
+        .select(_paymentColumns)
+        .eq('booking_id', id)
+        .maybeSingle();
+    if (row == null) return null;
+    return WorkPaymentModel.fromJson(row);
+  }
+
+  @override
+  Future<WorkPaymentModel> markPaymentReceived({
+    required String bookingId,
+    String? confirmationDetails,
+  }) async {
+    _requireUserId('Sign in again before updating this payment.');
+    final String id = bookingId.trim();
+    if (id.isEmpty) {
+      throw const ValidationFailureException('Payment record not found.');
+    }
+    final String details = confirmationDetails?.trim() ?? '';
+    if (details.length > 500) {
+      throw const ValidationFailureException(
+        'Use 500 characters or fewer for the payment note.',
+      );
+    }
+
+    try {
+      final Map<String, dynamic> row = await _client
+          .from(_paymentsTable)
+          .update(<String, dynamic>{
+            'status': 'RECEIVED',
+            'confirmation_details': details.isEmpty ? null : details,
+          })
+          .eq('booking_id', id)
+          .select(_paymentColumns)
+          .single();
+      return WorkPaymentModel.fromJson(row);
+    } on PostgrestException catch (error) {
+      if (error.code == 'PGRST116') {
+        throw const NotFoundException(
+          'Payment record could not be found or cannot be updated.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
   Future<String> uploadProfilePhoto({
     required Uint8List bytes,
     required String fileName,
@@ -369,12 +427,12 @@ class SupabaseWorkerHiringRepository implements WorkerHiringRepository {
     return _client.storage.from(_photoBucket).getPublicUrl(storagePath);
   }
 
-  String _requireUserId() {
+  String _requireUserId([
+    String message = 'Sign in again before saving your worker profile.',
+  ]) {
     final String? userId = currentUserId;
     if (userId == null) {
-      throw const AuthFailureException(
-        'Sign in again before saving your worker profile.',
-      );
+      throw AuthFailureException(message);
     }
     return userId;
   }

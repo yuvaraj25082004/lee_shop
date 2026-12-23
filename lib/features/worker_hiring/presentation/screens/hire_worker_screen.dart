@@ -294,7 +294,7 @@ class _HireWorkerScreenState extends ConsumerState<HireWorkerScreen> {
         children: <Widget>[
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               child: Row(
                 children: <Widget>[
                   WorkerProfilePhoto(photoUrl: photoUrl, size: 64),
@@ -494,7 +494,7 @@ class _HireWorkerScreenState extends ConsumerState<HireWorkerScreen> {
           Card(
             key: const Key('booking_estimate_card'),
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[

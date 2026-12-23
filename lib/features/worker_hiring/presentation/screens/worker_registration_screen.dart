@@ -717,7 +717,7 @@ class _PhotoPicker extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Icon(Icons.add_a_photo_outlined, size: 28),
-                      SizedBox(height: 6),
+                      SizedBox(height: AppSpacing.xs),
                       Text('Tap to choose a profile photo'),
                     ],
                   ),

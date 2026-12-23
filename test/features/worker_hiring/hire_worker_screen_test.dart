@@ -245,7 +245,16 @@ void main() {
     expect(find.byType(BookingDetailScreen), findsOneWidget);
     expect(find.text('Booking Details'), findsOneWidget);
     expect(find.text('Pending'), findsOneWidget);
-    expect(find.text(Money.formatPaise(240000)), findsOneWidget);
+    expect(find.byKey(const Key('booking_payment_card')), findsOneWidget);
+    expect(find.text('Payment pending'), findsOneWidget);
+    expect(
+      tester.widget<PriceText>(find.byKey(const Key('booking_total'))).paise,
+      240000,
+    );
+    expect(
+      tester.widget<PriceText>(find.byKey(const Key('payment_amount'))).paise,
+      240000,
+    );
     expect(find.text('Ravi Kumar'), findsOneWidget);
     expect(find.text('Bring ladder.'), findsOneWidget);
     expect(find.byKey(const Key('booking_action_cancel')), findsOneWidget);

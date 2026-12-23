@@ -7,6 +7,7 @@ import '../../../../core/providers/supabase_provider.dart';
 import '../../data/models/public_worker_profile_model.dart';
 import '../../data/models/public_worker_search_result.dart';
 import '../../data/models/work_booking_model.dart';
+import '../../data/models/work_payment_model.dart';
 import '../../data/models/worker_profile_model.dart';
 import '../../data/repositories/supabase_worker_hiring_repository.dart';
 import '../../data/repositories/worker_hiring_repository.dart';
@@ -146,6 +147,18 @@ final workBookingProvider = FutureProvider.family<WorkBookingModel?, String>((
   return repo.getBooking(bookingId);
 });
 
+/// Loads the payment record for a booking visible to the signed-in participant.
+final workPaymentProvider = FutureProvider.family<WorkPaymentModel?, String>((
+  ref,
+  bookingId,
+) async {
+  final WorkerHiringRepository? repo = ref.watch(
+    workerHiringRepositoryProvider,
+  );
+  if (repo == null) return null;
+  return repo.getPayment(bookingId);
+});
+
 /// Orchestrates booking creation and guarded lifecycle actions.
 ///
 /// While a request is in flight further calls return null without hitting
@@ -210,6 +223,54 @@ final NotifierProvider<WorkerBookingController, AsyncValue<WorkBookingModel?>>
 workerBookingControllerProvider =
     NotifierProvider<WorkerBookingController, AsyncValue<WorkBookingModel?>>(
       WorkerBookingController.new,
+    );
+
+/// Orchestrates marking a pending payment as received for the worker.
+///
+/// While a request is in flight further calls return null without hitting
+/// the network, guarding against duplicate taps.
+class WorkerPaymentController extends Notifier<AsyncValue<WorkPaymentModel?>> {
+  @override
+  AsyncValue<WorkPaymentModel?> build() => const AsyncValue.data(null);
+
+  Future<WorkPaymentModel?> markReceived({
+    required String bookingId,
+    String? confirmationDetails,
+  }) async {
+    if (state.isLoading) return null;
+    final WorkerHiringRepository? repo = ref.read(
+      workerHiringRepositoryProvider,
+    );
+    if (repo == null) {
+      state = AsyncValue<WorkPaymentModel?>.error(
+        const UnexpectedException(cause: 'Supabase is not configured.'),
+        StackTrace.current,
+      );
+      return null;
+    }
+    state = const AsyncValue<WorkPaymentModel?>.loading();
+    try {
+      final WorkPaymentModel payment = await repo.markPaymentReceived(
+        bookingId: bookingId,
+        confirmationDetails: confirmationDetails,
+      );
+      state = AsyncValue<WorkPaymentModel?>.data(payment);
+      ref.invalidate(workPaymentProvider(bookingId));
+      return payment;
+    } catch (error, stackTrace) {
+      state = AsyncValue<WorkPaymentModel?>.error(
+        mapError(error, stackTrace: stackTrace),
+        stackTrace,
+      );
+      return null;
+    }
+  }
+}
+
+final NotifierProvider<WorkerPaymentController, AsyncValue<WorkPaymentModel?>>
+workerPaymentControllerProvider =
+    NotifierProvider<WorkerPaymentController, AsyncValue<WorkPaymentModel?>>(
+      WorkerPaymentController.new,
     );
 
 enum WorkerSearchStatus { initial, loading, loaded, error }

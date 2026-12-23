@@ -6,12 +6,14 @@ import 'package:lee_shop/core/errors/app_exception.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/public_worker_profile_model.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/public_worker_search_result.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/work_booking_model.dart';
+import 'package:lee_shop/features/worker_hiring/data/models/work_payment_model.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/worker_profile_model.dart';
 import 'package:lee_shop/features/worker_hiring/data/repositories/worker_hiring_repository.dart';
 import 'package:lee_shop/features/worker_hiring/domain/work_booking_input.dart';
 import 'package:lee_shop/features/worker_hiring/domain/worker_booking_action.dart';
 import 'package:lee_shop/features/worker_hiring/domain/worker_booking_status.dart';
 import 'package:lee_shop/features/worker_hiring/domain/worker_payment_method.dart';
+import 'package:lee_shop/features/worker_hiring/domain/worker_payment_status.dart';
 import 'package:lee_shop/features/worker_hiring/domain/worker_profile_input.dart';
 import 'package:lee_shop/features/worker_hiring/domain/worker_verification_status.dart';
 
@@ -128,6 +130,35 @@ WorkBookingModel fakeBooking({
   );
 }
 
+WorkPaymentModel fakePayment({
+  String id = 'p1',
+  String bookingId = 'b1',
+  String customerId = 'u1',
+  String workerUserId = 'worker_user_w1',
+  int amountPaise = 160000,
+  WorkerPaymentMethod paymentMethod = WorkerPaymentMethod.cash,
+  WorkerPaymentStatus status = WorkerPaymentStatus.pending,
+  DateTime? receivedAt,
+  String? receivedBy,
+  String? confirmationDetails,
+}) {
+  final DateTime now = DateTime.utc(2026, 1, 1);
+  return WorkPaymentModel(
+    id: id,
+    bookingId: bookingId,
+    customerId: customerId,
+    workerUserId: workerUserId,
+    amountPaise: amountPaise,
+    paymentMethod: paymentMethod,
+    status: status,
+    receivedAt: receivedAt,
+    receivedBy: receivedBy,
+    confirmationDetails: confirmationDetails,
+    createdAt: now,
+    updatedAt: now,
+  );
+}
+
 bool _sameList(List<String> a, List<String> b) {
   if (a.length != b.length) return false;
   for (int i = 0; i < a.length; i++) {
@@ -151,16 +182,21 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
     this.createBookingError,
     this.bookingError,
     this.bookingStatusError,
+    this.paymentError,
+    this.paymentUpdateError,
+    this.autoCreatePayments = true,
     this.delay = Duration.zero,
     List<WorkerProfileModel>? pending,
     List<WorkerProfileModel>? approved,
     List<PublicWorkerProfileModel>? publicWorkers,
     List<WorkBookingModel>? bookings,
+    List<WorkPaymentModel>? payments,
   }) : _profile = profile,
        pendingWorkers = pending ?? <WorkerProfileModel>[],
        approvedWorkers = approved ?? <WorkerProfileModel>[],
        publicWorkers = publicWorkers ?? const <PublicWorkerProfileModel>[],
-       bookings = bookings ?? <WorkBookingModel>[];
+       bookings = bookings ?? <WorkBookingModel>[],
+       payments = payments ?? <WorkPaymentModel>[];
 
   @override
   final String? currentUserId;
@@ -176,12 +212,16 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
   Object? createBookingError;
   Object? bookingError;
   Object? bookingStatusError;
+  Object? paymentError;
+  Object? paymentUpdateError;
+  final bool autoCreatePayments;
   Duration delay;
 
   List<WorkerProfileModel> pendingWorkers;
   List<WorkerProfileModel> approvedWorkers;
   List<PublicWorkerProfileModel> publicWorkers;
   List<WorkBookingModel> bookings;
+  List<WorkPaymentModel> payments;
 
   int profileCalls = 0;
   int saveCalls = 0;
@@ -191,8 +231,12 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
   int createBookingCalls = 0;
   int getBookingCalls = 0;
   int updateBookingStatusCalls = 0;
+  int getPaymentCalls = 0;
+  int markPaymentReceivedCalls = 0;
   String? lastPublicProfileId;
   String? lastBookingId;
+  String? lastPaymentBookingId;
+  String? lastConfirmationDetails;
   WorkBookingInput? lastBookingInput;
   WorkerProfileInput? lastInput;
   final List<({String bookingId, WorkerBookingAction action, String? reason})>
@@ -448,6 +492,17 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
     return 'b$index';
   }
 
+  WorkPaymentModel _paymentFromBooking(WorkBookingModel booking) {
+    return fakePayment(
+      id: 'p_${booking.id}',
+      bookingId: booking.id,
+      customerId: booking.customerId,
+      workerUserId: booking.workerUserId,
+      amountPaise: booking.estimatedTotalPaise,
+      paymentMethod: booking.paymentMethod,
+    );
+  }
+
   @override
   Future<WorkBookingModel> createBooking(WorkBookingInput input) async {
     createBookingCalls++;
@@ -495,6 +550,7 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
       updatedAt: now,
     );
     bookings.add(booking);
+    payments.add(_paymentFromBooking(booking));
     return booking;
   }
 
@@ -582,6 +638,100 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
       updatedAt: DateTime.utc(2026, 1, 3),
     );
     bookings[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<WorkPaymentModel?> getPayment(String bookingId) async {
+    getPaymentCalls++;
+    lastPaymentBookingId = bookingId;
+    await _wait();
+    if (paymentError != null) throw paymentError!;
+    if (currentUserId == null) return null;
+
+    final int existingIndex = payments.indexWhere(
+      (WorkPaymentModel p) => p.bookingId == bookingId,
+    );
+    if (existingIndex >= 0) {
+      final WorkPaymentModel payment = payments[existingIndex];
+      return payment.isParticipant(currentUserId) ? payment : null;
+    }
+    if (!autoCreatePayments) return null;
+
+    final int bookingIndex = bookings.indexWhere(
+      (WorkBookingModel b) => b.id == bookingId,
+    );
+    if (bookingIndex < 0) return null;
+    final WorkBookingModel booking = bookings[bookingIndex];
+    if (!booking.isParticipant(currentUserId)) return null;
+    final WorkPaymentModel derived = _paymentFromBooking(booking);
+    payments.add(derived);
+    return derived;
+  }
+
+  @override
+  Future<WorkPaymentModel> markPaymentReceived({
+    required String bookingId,
+    String? confirmationDetails,
+  }) async {
+    markPaymentReceivedCalls++;
+    lastPaymentBookingId = bookingId;
+    lastConfirmationDetails = confirmationDetails;
+    await _wait();
+    if (paymentUpdateError != null) throw paymentUpdateError!;
+    if (currentUserId == null) {
+      throw const AuthFailureException(
+        'Sign in again before updating this payment.',
+      );
+    }
+    final String details = confirmationDetails?.trim() ?? '';
+    if (details.length > 500) {
+      throw const ValidationFailureException(
+        'Use 500 characters or fewer for the payment note.',
+      );
+    }
+
+    int index = payments.indexWhere(
+      (WorkPaymentModel p) => p.bookingId == bookingId,
+    );
+    if (index < 0 && autoCreatePayments) {
+      final int bookingIndex = bookings.indexWhere(
+        (WorkBookingModel b) => b.id == bookingId,
+      );
+      if (bookingIndex >= 0) {
+        payments.add(_paymentFromBooking(bookings[bookingIndex]));
+        index = payments.length - 1;
+      }
+    }
+    if (index < 0) {
+      throw const NotFoundException(
+        'Payment record could not be found or cannot be updated.',
+      );
+    }
+    final WorkPaymentModel current = payments[index];
+    if (current.workerUserId != currentUserId) {
+      throw const PermissionDeniedException();
+    }
+    if (current.status == WorkerPaymentStatus.received) {
+      throw const ValidationFailureException(
+        'Payment is already marked as received.',
+      );
+    }
+    if (current.status != WorkerPaymentStatus.pending) {
+      throw const ValidationFailureException(
+        'Payment can only move from PENDING to RECEIVED.',
+      );
+    }
+
+    final DateTime now = DateTime.utc(2026, 1, 4, 10, 30);
+    final WorkPaymentModel updated = current.copyWith(
+      status: WorkerPaymentStatus.received,
+      receivedAt: now,
+      receivedBy: currentUserId,
+      confirmationDetails: details.isEmpty ? null : details,
+      updatedAt: now,
+    );
+    payments[index] = updated;
     return updated;
   }
 
