@@ -2,6 +2,8 @@
 
 import 'dart:typed_data';
 
+import 'package:lee_shop/features/worker_hiring/data/models/public_worker_profile_model.dart';
+import 'package:lee_shop/features/worker_hiring/data/models/public_worker_search_result.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/worker_profile_model.dart';
 import 'package:lee_shop/features/worker_hiring/data/repositories/worker_hiring_repository.dart';
 import 'package:lee_shop/features/worker_hiring/domain/worker_profile_input.dart';
@@ -44,6 +46,37 @@ WorkerProfileModel fakeWorker({
   );
 }
 
+PublicWorkerProfileModel fakePublicWorker({
+  String id = 'w1',
+  String fullName = 'Ravi Kumar',
+  String primarySkill = 'Electrician',
+  List<String> additionalSkills = const <String>['Plumber'],
+  String description = 'Synthetic test description for wiring work.',
+  int expectedDailySalaryPaise = 80000,
+  String workLocation = 'Chennai',
+  String? profilePhotoPath,
+  int? yearsExperience = 5,
+  bool isAvailable = true,
+  WorkerVerificationStatus status = WorkerVerificationStatus.approved,
+}) {
+  final DateTime now = DateTime.utc(2026, 1, 1);
+  return PublicWorkerProfileModel(
+    id: id,
+    fullName: fullName,
+    primarySkill: primarySkill,
+    additionalSkills: additionalSkills,
+    description: description,
+    expectedDailySalaryPaise: expectedDailySalaryPaise,
+    workLocation: workLocation,
+    profilePhotoPath: profilePhotoPath,
+    yearsExperience: yearsExperience,
+    isAvailable: isAvailable,
+    status: status,
+    createdAt: now,
+    updatedAt: now,
+  );
+}
+
 bool _sameList(List<String> a, List<String> b) {
   if (a.length != b.length) return false;
   for (int i = 0; i < a.length; i++) {
@@ -62,12 +95,16 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
     this.saveError,
     this.availabilityError,
     this.moderationError,
+    this.publicSearchError,
+    this.publicProfileError,
     this.delay = Duration.zero,
     List<WorkerProfileModel>? pending,
     List<WorkerProfileModel>? approved,
+    List<PublicWorkerProfileModel>? publicWorkers,
   }) : _profile = profile,
        pendingWorkers = pending ?? <WorkerProfileModel>[],
-       approvedWorkers = approved ?? <WorkerProfileModel>[];
+       approvedWorkers = approved ?? <WorkerProfileModel>[],
+       publicWorkers = publicWorkers ?? const <PublicWorkerProfileModel>[];
 
   @override
   final String? currentUserId;
@@ -78,19 +115,46 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
   Object? saveError;
   Object? availabilityError;
   Object? moderationError;
+  Object? publicSearchError;
+  Object? publicProfileError;
   Duration delay;
 
   List<WorkerProfileModel> pendingWorkers;
   List<WorkerProfileModel> approvedWorkers;
+  List<PublicWorkerProfileModel> publicWorkers;
 
   int profileCalls = 0;
   int saveCalls = 0;
   int availabilityCalls = 0;
+  int publicSearchCalls = 0;
+  int publicProfileCalls = 0;
+  String? lastPublicProfileId;
   WorkerProfileInput? lastInput;
   String? uploadedFileName;
   final List<({String workerId, WorkerAdminAction action, String? reason})>
   moderationCalls =
       <({String workerId, WorkerAdminAction action, String? reason})>[];
+  final List<
+    ({
+      String? skill,
+      String? locationQuery,
+      int? minSalaryPaise,
+      int? maxSalaryPaise,
+      int page,
+      int pageSize,
+    })
+  >
+  publicSearchRequests =
+      <
+        ({
+          String? skill,
+          String? locationQuery,
+          int? minSalaryPaise,
+          int? maxSalaryPaise,
+          int page,
+          int pageSize,
+        })
+      >[];
 
   WorkerProfileModel? get storedProfile => _profile;
 
@@ -235,6 +299,77 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
       pendingWorkers.add(updated);
     }
     return updated;
+  }
+
+  @override
+  Future<PublicWorkerSearchResult> searchPublicWorkers({
+    String? skill,
+    String? locationQuery,
+    int? minSalaryPaise,
+    int? maxSalaryPaise,
+    int page = 0,
+    int pageSize = 10,
+  }) async {
+    publicSearchCalls++;
+    publicSearchRequests.add((
+      skill: skill,
+      locationQuery: locationQuery,
+      minSalaryPaise: minSalaryPaise,
+      maxSalaryPaise: maxSalaryPaise,
+      page: page,
+      pageSize: pageSize,
+    ));
+    await _wait();
+    if (publicSearchError != null) throw publicSearchError!;
+
+    final String normalizedSkill = skill?.trim() ?? '';
+    final String normalizedLocation = locationQuery?.trim().toLowerCase() ?? '';
+    final List<PublicWorkerProfileModel> filtered = publicWorkers
+        .where((PublicWorkerProfileModel worker) {
+          if (normalizedSkill.isNotEmpty &&
+              worker.primarySkill != normalizedSkill &&
+              !worker.additionalSkills.contains(normalizedSkill)) {
+            return false;
+          }
+          if (normalizedLocation.isNotEmpty &&
+              !worker.workLocation.toLowerCase().contains(normalizedLocation)) {
+            return false;
+          }
+          if (minSalaryPaise != null &&
+              worker.expectedDailySalaryPaise < minSalaryPaise) {
+            return false;
+          }
+          if (maxSalaryPaise != null &&
+              worker.expectedDailySalaryPaise > maxSalaryPaise) {
+            return false;
+          }
+          return true;
+        })
+        .toList(growable: false);
+
+    final int start = page * pageSize;
+    if (start >= filtered.length || pageSize <= 0) {
+      return PublicWorkerSearchResult.empty;
+    }
+    final int end = start + pageSize < filtered.length
+        ? start + pageSize
+        : filtered.length;
+    return PublicWorkerSearchResult(
+      workers: filtered.sublist(start, end),
+      hasMore: end < filtered.length,
+    );
+  }
+
+  @override
+  Future<PublicWorkerProfileModel?> getPublicWorker(String id) async {
+    publicProfileCalls++;
+    lastPublicProfileId = id;
+    await _wait();
+    if (publicProfileError != null) throw publicProfileError!;
+    for (final PublicWorkerProfileModel worker in publicWorkers) {
+      if (worker.id == id) return worker;
+    }
+    return null;
   }
 
   @override

@@ -15,7 +15,9 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../core/widgets/coming_soon_screen.dart';
+import '../../features/worker_hiring/presentation/screens/find_workers_screen.dart';
 import '../../features/worker_hiring/presentation/screens/marketplace_home_screen.dart';
+import '../../features/worker_hiring/presentation/screens/worker_public_profile_screen.dart';
 import '../../features/worker_hiring/presentation/screens/worker_registration_screen.dart';
 import 'app_routes.dart';
 
@@ -101,10 +103,12 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.workHireFindWorkers,
-        builder: (_, _) => const ComingSoonScreen(
-          title: 'Find Workers',
-          description: 'Worker search and profiles are coming soon.',
-          icon: Icons.search,
+        builder: (_, _) => const FindWorkersScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.workHireWorkerProfile,
+        builder: (_, GoRouterState state) => WorkerPublicProfileScreen(
+          workerId: state.pathParameters['id'] ?? '',
         ),
       ),
       GoRoute(

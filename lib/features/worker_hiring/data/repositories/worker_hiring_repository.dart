@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import '../../domain/worker_profile_input.dart';
 import '../../domain/worker_verification_status.dart';
+import '../models/public_worker_profile_model.dart';
+import '../models/public_worker_search_result.dart';
 import '../models/worker_profile_model.dart';
 
 /// Contract for Work Hire data access.
@@ -36,6 +38,23 @@ abstract class WorkerHiringRepository {
     required WorkerAdminAction action,
     String? reason,
   });
+
+  /// Searches the safe `public.worker_public_profiles` view.
+  ///
+  /// [page] is zero-based. Only approved, available workers are returned and
+  /// salary bounds are inclusive integer paise. [skill] matches either the
+  /// primary skill or one of the additional skills.
+  Future<PublicWorkerSearchResult> searchPublicWorkers({
+    String? skill,
+    String? locationQuery,
+    int? minSalaryPaise,
+    int? maxSalaryPaise,
+    int page = 0,
+    int pageSize = 10,
+  });
+
+  /// Loads one public worker profile, or null when not publicly listed.
+  Future<PublicWorkerProfileModel?> getPublicWorker(String id);
 
   /// Uploads a public profile photo into the caller's own storage folder and
   /// returns the storage path inside the `work-hire-photos` bucket.

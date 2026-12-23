@@ -14,7 +14,12 @@ abstract final class AppRoutes {
   // Work Hire marketplace: landing and feature sections.
   static const String workHire = '/work-hire';
   static const String workHireFindWorkers = '/work-hire/find-workers';
+  static const String workHireWorkerProfile = '/work-hire/worker/:id';
   static const String workHireRegister = '/work-hire/register';
   static const String workHireMyBookings = '/work-hire/my-bookings';
   static const String workHireMyWorkRequests = '/work-hire/my-work-requests';
+
+  /// Builds the public worker profile path for [workerId].
+  static String workHireWorkerProfilePath(String workerId) =>
+      '/work-hire/worker/${Uri.encodeComponent(workerId)}';
 }

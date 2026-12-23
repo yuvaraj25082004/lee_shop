@@ -6,6 +6,7 @@ import 'package:lee_shop/app/router/app_routes.dart';
 import 'package:lee_shop/app/theme/app_theme.dart';
 import 'package:lee_shop/core/widgets/coming_soon_screen.dart';
 import 'package:lee_shop/features/worker_hiring/presentation/providers/worker_hiring_providers.dart';
+import 'package:lee_shop/features/worker_hiring/presentation/screens/find_workers_screen.dart';
 import 'package:lee_shop/features/worker_hiring/presentation/screens/marketplace_home_screen.dart';
 import 'package:lee_shop/features/worker_hiring/presentation/screens/worker_registration_screen.dart';
 
@@ -37,11 +38,7 @@ Future<GoRouter> _pumpWorkHireRouter(WidgetTester tester) async {
       ),
       GoRoute(
         path: AppRoutes.workHireFindWorkers,
-        builder: (_, _) => const ComingSoonScreen(
-          title: 'Find Workers',
-          description: 'Worker search and profiles are coming soon.',
-          icon: Icons.search,
-        ),
+        builder: (_, _) => const FindWorkersScreen(),
       ),
       GoRoute(
         path: AppRoutes.workHireRegister,
@@ -93,7 +90,22 @@ void main() {
     expect(find.text('My Work Requests'), findsOneWidget);
   });
 
-  testWidgets('landing entries open their routes', (WidgetTester tester) async {
+  testWidgets('Find Workers entry opens the search screen', (
+    WidgetTester tester,
+  ) async {
+    await _pumpWorkHireRouter(tester);
+
+    await tester.tap(find.byKey(const Key('work_hire_find_workers_card')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FindWorkersScreen), findsOneWidget);
+    expect(find.text('Find Workers'), findsWidgets);
+    expect(find.byType(ComingSoonScreen), findsNothing);
+  });
+
+  testWidgets('placeholder landing entries open their routes', (
+    WidgetTester tester,
+  ) async {
     final GoRouter router = await _pumpWorkHireRouter(tester);
 
     Future<void> expectPlaceholder(String cardKey, String title) async {
@@ -107,7 +119,6 @@ void main() {
       expect(find.text(title), findsWidgets);
     }
 
-    await expectPlaceholder('work_hire_find_workers_card', 'Find Workers');
     await expectPlaceholder('work_hire_my_bookings_card', 'My Bookings');
     await expectPlaceholder('work_hire_my_requests_card', 'My Work Requests');
 

@@ -4,10 +4,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/errors/error_mapper.dart';
 import '../../../../core/providers/supabase_provider.dart';
+import '../../data/models/public_worker_profile_model.dart';
+import '../../data/models/public_worker_search_result.dart';
 import '../../data/models/worker_profile_model.dart';
 import '../../data/repositories/supabase_worker_hiring_repository.dart';
 import '../../data/repositories/worker_hiring_repository.dart';
 import '../../domain/worker_profile_input.dart';
+import '../../domain/worker_search_query.dart';
 import '../../domain/worker_verification_status.dart';
 
 final Provider<WorkerHiringRepository?> workerHiringRepositoryProvider =
@@ -110,4 +113,210 @@ final NotifierProvider<WorkerProfileController, AsyncValue<WorkerProfileModel?>>
 workerProfileControllerProvider =
     NotifierProvider<WorkerProfileController, AsyncValue<WorkerProfileModel?>>(
       WorkerProfileController.new,
+    );
+
+/// Number of public worker profiles fetched per search page.
+const int kWorkerSearchPageSize = 10;
+
+/// Loads one safe public worker profile from `worker_public_profiles`.
+final publicWorkerProfileProvider =
+    FutureProvider.family<PublicWorkerProfileModel?, String>((
+      ref,
+      workerId,
+    ) async {
+      final WorkerHiringRepository? repo = ref.watch(
+        workerHiringRepositoryProvider,
+      );
+      if (repo == null) return null;
+      return repo.getPublicWorker(workerId);
+    });
+
+enum WorkerSearchStatus { initial, loading, loaded, error }
+
+/// UI state for Find Workers: applied filters, loaded pages and errors.
+class WorkerSearchState {
+  const WorkerSearchState({
+    this.query = const WorkerSearchQuery(),
+    this.workers = const <PublicWorkerProfileModel>[],
+    this.page = 0,
+    this.hasMore = false,
+    this.status = WorkerSearchStatus.initial,
+    this.isLoadingMore = false,
+    this.errorMessage,
+    this.loadMoreError,
+  });
+
+  static const Object _unset = Object();
+
+  final WorkerSearchQuery query;
+  final List<PublicWorkerProfileModel> workers;
+
+  /// Zero-based index of the last successfully loaded page.
+  final int page;
+  final bool hasMore;
+  final WorkerSearchStatus status;
+  final bool isLoadingMore;
+  final String? errorMessage;
+  final String? loadMoreError;
+
+  bool get isInitialLoading =>
+      status == WorkerSearchStatus.initial ||
+      status == WorkerSearchStatus.loading;
+
+  WorkerSearchState copyWith({
+    WorkerSearchQuery? query,
+    List<PublicWorkerProfileModel>? workers,
+    int? page,
+    bool? hasMore,
+    WorkerSearchStatus? status,
+    bool? isLoadingMore,
+    Object? errorMessage = _unset,
+    Object? loadMoreError = _unset,
+  }) {
+    return WorkerSearchState(
+      query: query ?? this.query,
+      workers: workers ?? this.workers,
+      page: page ?? this.page,
+      hasMore: hasMore ?? this.hasMore,
+      status: status ?? this.status,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      errorMessage: identical(errorMessage, _unset)
+          ? this.errorMessage
+          : errorMessage as String?,
+      loadMoreError: identical(loadMoreError, _unset)
+          ? this.loadMoreError
+          : loadMoreError as String?,
+    );
+  }
+}
+
+/// Paginated public worker search with stale-response protection.
+class WorkerSearchController extends Notifier<WorkerSearchState> {
+  int _requestToken = 0;
+
+  @override
+  WorkerSearchState build() => const WorkerSearchState();
+
+  Future<void> ensureLoaded() async {
+    if (state.status != WorkerSearchStatus.initial) return;
+    await search(const WorkerSearchQuery());
+  }
+
+  Future<void> search(WorkerSearchQuery query) async {
+    if (state.status == WorkerSearchStatus.loading && state.query == query) {
+      return;
+    }
+    final int token = ++_requestToken;
+    state = WorkerSearchState(query: query, status: WorkerSearchStatus.loading);
+
+    final WorkerHiringRepository? repo = ref.read(
+      workerHiringRepositoryProvider,
+    );
+    if (repo == null) {
+      if (token != _requestToken) return;
+      state = state.copyWith(
+        status: WorkerSearchStatus.error,
+        errorMessage: 'Supabase is not configured for this build.',
+      );
+      return;
+    }
+
+    try {
+      final PublicWorkerSearchResult result = await repo.searchPublicWorkers(
+        skill: query.skill,
+        locationQuery: query.locationQuery,
+        minSalaryPaise: query.minSalaryPaise,
+        maxSalaryPaise: query.maxSalaryPaise,
+        page: 0,
+        pageSize: kWorkerSearchPageSize,
+      );
+      if (token != _requestToken) return;
+      state = state.copyWith(
+        workers: result.workers,
+        page: 0,
+        hasMore: result.hasMore,
+        status: WorkerSearchStatus.loaded,
+        isLoadingMore: false,
+        errorMessage: null,
+        loadMoreError: null,
+      );
+    } catch (error, stackTrace) {
+      if (token != _requestToken) return;
+      state = state.copyWith(
+        status: WorkerSearchStatus.error,
+        errorMessage: mapError(error, stackTrace: stackTrace).userMessage,
+      );
+    }
+  }
+
+  Future<void> refresh() async {
+    final WorkerSearchQuery query = state.status == WorkerSearchStatus.initial
+        ? const WorkerSearchQuery()
+        : state.query;
+    await search(query);
+  }
+
+  Future<void> loadMore() async {
+    final WorkerSearchState current = state;
+    if (current.status != WorkerSearchStatus.loaded ||
+        current.isLoadingMore ||
+        !current.hasMore) {
+      return;
+    }
+    final int token = _requestToken;
+    final int nextPage = current.page + 1;
+    state = current.copyWith(isLoadingMore: true, loadMoreError: null);
+
+    final WorkerHiringRepository? repo = ref.read(
+      workerHiringRepositoryProvider,
+    );
+    if (repo == null) {
+      if (token != _requestToken) return;
+      state = state.copyWith(
+        isLoadingMore: false,
+        loadMoreError: 'Supabase is not configured for this build.',
+      );
+      return;
+    }
+
+    try {
+      final PublicWorkerSearchResult result = await repo.searchPublicWorkers(
+        skill: current.query.skill,
+        locationQuery: current.query.locationQuery,
+        minSalaryPaise: current.query.minSalaryPaise,
+        maxSalaryPaise: current.query.maxSalaryPaise,
+        page: nextPage,
+        pageSize: kWorkerSearchPageSize,
+      );
+      if (token != _requestToken) return;
+      final Set<String> existingIds = state.workers
+          .map((PublicWorkerProfileModel worker) => worker.id)
+          .toSet();
+      final List<PublicWorkerProfileModel> appended = result.workers
+          .where(
+            (PublicWorkerProfileModel worker) =>
+                !existingIds.contains(worker.id),
+          )
+          .toList(growable: false);
+      state = state.copyWith(
+        workers: <PublicWorkerProfileModel>[...state.workers, ...appended],
+        page: nextPage,
+        hasMore: result.hasMore,
+        isLoadingMore: false,
+        loadMoreError: null,
+      );
+    } catch (error, stackTrace) {
+      if (token != _requestToken) return;
+      state = state.copyWith(
+        isLoadingMore: false,
+        loadMoreError: mapError(error, stackTrace: stackTrace).userMessage,
+      );
+    }
+  }
+}
+
+final NotifierProvider<WorkerSearchController, WorkerSearchState>
+workerSearchControllerProvider =
+    NotifierProvider<WorkerSearchController, WorkerSearchState>(
+      WorkerSearchController.new,
     );
