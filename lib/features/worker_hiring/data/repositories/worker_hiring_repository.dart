@@ -6,6 +6,7 @@ import '../../domain/worker_profile_input.dart';
 import '../../domain/worker_verification_status.dart';
 import '../models/public_worker_profile_model.dart';
 import '../models/public_worker_search_result.dart';
+import '../models/work_booking_list_item.dart';
 import '../models/work_booking_model.dart';
 import '../models/work_payment_model.dart';
 import '../models/worker_profile_model.dart';
@@ -70,6 +71,12 @@ abstract class WorkerHiringRepository {
   /// Loads a booking visible to the signed-in participant, or null when it
   /// does not exist or is hidden by row-level security.
   Future<WorkBookingModel?> getBooking(String id);
+
+  /// Customer-side booking list, newest first, with each booking's payment.
+  Future<List<WorkBookingListItem>> listMyBookings();
+
+  /// Worker-side incoming request list, newest first, with each payment.
+  Future<List<WorkBookingListItem>> listMyWorkRequests();
 
   /// Applies a guarded lifecycle transition to a booking.
   ///

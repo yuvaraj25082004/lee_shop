@@ -12,6 +12,7 @@ import '../../domain/worker_skills.dart';
 import '../../domain/worker_verification_status.dart';
 import '../models/public_worker_profile_model.dart';
 import '../models/public_worker_search_result.dart';
+import '../models/work_booking_list_item.dart';
 import '../models/work_booking_model.dart';
 import '../models/work_payment_model.dart';
 import '../models/worker_profile_model.dart';
@@ -303,6 +304,62 @@ class SupabaseWorkerHiringRepository implements WorkerHiringRepository {
         .maybeSingle();
     if (row == null) return null;
     return WorkBookingModel.fromJson(row);
+  }
+
+  @override
+  Future<List<WorkBookingListItem>> listMyBookings() =>
+      _listBookingsFor('customer_id');
+
+  @override
+  Future<List<WorkBookingListItem>> listMyWorkRequests() =>
+      _listBookingsFor('worker_user_id');
+
+  Future<List<WorkBookingListItem>> _listBookingsFor(String roleColumn) async {
+    final String? userId = currentUserId;
+    if (userId == null) return const <WorkBookingListItem>[];
+
+    final List<dynamic> rows = await _client
+        .from(_bookingsTable)
+        .select(_bookingColumns)
+        .eq(roleColumn, userId)
+        .order('created_at', ascending: false)
+        .order('id', ascending: true);
+    final List<WorkBookingModel> bookings = rows
+        .cast<Map<String, dynamic>>()
+        .map(WorkBookingModel.fromJson)
+        .toList(growable: false);
+    if (bookings.isEmpty) return const <WorkBookingListItem>[];
+
+    final List<String> bookingIds = bookings
+        .map((WorkBookingModel booking) => booking.id)
+        .where((String id) => id.isNotEmpty)
+        .toList(growable: false);
+    Map<String, WorkPaymentModel> paymentsByBookingId =
+        const <String, WorkPaymentModel>{};
+    if (bookingIds.isNotEmpty) {
+      final List<dynamic> paymentRows = await _client
+          .from(_paymentsTable)
+          .select(_paymentColumns)
+          .inFilter('booking_id', bookingIds);
+      final Map<String, WorkPaymentModel> loaded = <String, WorkPaymentModel>{};
+      for (final Map<String, dynamic> row
+          in paymentRows.cast<Map<String, dynamic>>()) {
+        final WorkPaymentModel payment = WorkPaymentModel.fromJson(row);
+        if (payment.bookingId.isNotEmpty) {
+          loaded[payment.bookingId] = payment;
+        }
+      }
+      paymentsByBookingId = loaded;
+    }
+
+    return bookings
+        .map(
+          (WorkBookingModel booking) => WorkBookingListItem(
+            booking: booking,
+            payment: paymentsByBookingId[booking.id],
+          ),
+        )
+        .toList(growable: false);
   }
 
   @override

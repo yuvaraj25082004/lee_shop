@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:lee_shop/core/errors/app_exception.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/public_worker_profile_model.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/public_worker_search_result.dart';
+import 'package:lee_shop/features/worker_hiring/data/models/work_booking_list_item.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/work_booking_model.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/work_payment_model.dart';
 import 'package:lee_shop/features/worker_hiring/data/models/worker_profile_model.dart';
@@ -182,6 +183,8 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
     this.createBookingError,
     this.bookingError,
     this.bookingStatusError,
+    this.myBookingsError,
+    this.myWorkRequestsError,
     this.paymentError,
     this.paymentUpdateError,
     this.autoCreatePayments = true,
@@ -212,6 +215,8 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
   Object? createBookingError;
   Object? bookingError;
   Object? bookingStatusError;
+  Object? myBookingsError;
+  Object? myWorkRequestsError;
   Object? paymentError;
   Object? paymentUpdateError;
   final bool autoCreatePayments;
@@ -230,6 +235,8 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
   int publicProfileCalls = 0;
   int createBookingCalls = 0;
   int getBookingCalls = 0;
+  int listMyBookingsCalls = 0;
+  int listMyWorkRequestsCalls = 0;
   int updateBookingStatusCalls = 0;
   int getPaymentCalls = 0;
   int markPaymentReceivedCalls = 0;
@@ -567,6 +574,57 @@ class FakeWorkerHiringRepository implements WorkerHiringRepository {
       }
     }
     return null;
+  }
+
+  @override
+  Future<List<WorkBookingListItem>> listMyBookings() async {
+    listMyBookingsCalls++;
+    await _wait();
+    if (myBookingsError != null) throw myBookingsError!;
+    return _listBookingsFor((String? userId, WorkBookingModel booking) {
+      return booking.isCustomer(userId);
+    });
+  }
+
+  @override
+  Future<List<WorkBookingListItem>> listMyWorkRequests() async {
+    listMyWorkRequestsCalls++;
+    await _wait();
+    if (myWorkRequestsError != null) throw myWorkRequestsError!;
+    return _listBookingsFor((String? userId, WorkBookingModel booking) {
+      return booking.isWorker(userId);
+    });
+  }
+
+  List<WorkBookingListItem> _listBookingsFor(
+    bool Function(String? userId, WorkBookingModel booking) belongsToRole,
+  ) {
+    if (currentUserId == null) return const <WorkBookingListItem>[];
+    final List<WorkBookingModel> visible = bookings
+        .where(
+          (WorkBookingModel booking) => belongsToRole(currentUserId, booking),
+        )
+        .toList();
+    visible.sort((WorkBookingModel a, WorkBookingModel b) {
+      final int byCreated = b.createdAt.compareTo(a.createdAt);
+      if (byCreated != 0) return byCreated;
+      return a.id.compareTo(b.id);
+    });
+    return visible
+        .map((WorkBookingModel booking) {
+          final int paymentIndex = payments.indexWhere(
+            (WorkPaymentModel payment) => payment.bookingId == booking.id,
+          );
+          WorkPaymentModel? payment;
+          if (paymentIndex >= 0) {
+            payment = payments[paymentIndex];
+          } else if (autoCreatePayments) {
+            payment = _paymentFromBooking(booking);
+            payments.add(payment);
+          }
+          return WorkBookingListItem(booking: booking, payment: payment);
+        })
+        .toList(growable: false);
   }
 
   @override

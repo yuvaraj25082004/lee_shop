@@ -14,11 +14,12 @@ import '../../features/home/presentation/category_browse_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
-import '../../core/widgets/coming_soon_screen.dart';
 import '../../features/worker_hiring/presentation/screens/booking_detail_screen.dart';
 import '../../features/worker_hiring/presentation/screens/find_workers_screen.dart';
 import '../../features/worker_hiring/presentation/screens/hire_worker_screen.dart';
 import '../../features/worker_hiring/presentation/screens/marketplace_home_screen.dart';
+import '../../features/worker_hiring/presentation/screens/my_bookings_screen.dart';
+import '../../features/worker_hiring/presentation/screens/my_work_requests_screen.dart';
 import '../../features/worker_hiring/presentation/screens/worker_public_profile_screen.dart';
 import '../../features/worker_hiring/presentation/screens/worker_registration_screen.dart';
 import 'app_routes.dart';
@@ -129,19 +130,11 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.workHireMyBookings,
-        builder: (_, _) => const ComingSoonScreen(
-          title: 'My Bookings',
-          description: 'Booking history and status are coming soon.',
-          icon: Icons.event_note_outlined,
-        ),
+        builder: (_, _) => const MyBookingsScreen(),
       ),
       GoRoute(
         path: AppRoutes.workHireMyWorkRequests,
-        builder: (_, _) => const ComingSoonScreen(
-          title: 'My Work Requests',
-          description: 'Incoming work requests are coming soon.',
-          icon: Icons.assignment_ind_outlined,
-        ),
+        builder: (_, _) => const MyWorkRequestsScreen(),
       ),
     ],
   );

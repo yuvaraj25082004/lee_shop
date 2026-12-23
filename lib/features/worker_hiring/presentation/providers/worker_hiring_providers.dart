@@ -6,6 +6,7 @@ import '../../../../core/errors/error_mapper.dart';
 import '../../../../core/providers/supabase_provider.dart';
 import '../../data/models/public_worker_profile_model.dart';
 import '../../data/models/public_worker_search_result.dart';
+import '../../data/models/work_booking_list_item.dart';
 import '../../data/models/work_booking_model.dart';
 import '../../data/models/work_payment_model.dart';
 import '../../data/models/worker_profile_model.dart';
@@ -159,6 +160,28 @@ final workPaymentProvider = FutureProvider.family<WorkPaymentModel?, String>((
   return repo.getPayment(bookingId);
 });
 
+/// My Bookings: customer-side hire requests, newest first.
+final myBookingsProvider = FutureProvider<List<WorkBookingListItem>>((
+  ref,
+) async {
+  final WorkerHiringRepository? repo = ref.watch(
+    workerHiringRepositoryProvider,
+  );
+  if (repo == null) return const <WorkBookingListItem>[];
+  return repo.listMyBookings();
+}, retry: (_, _) => null);
+
+/// My Work Requests: worker-side incoming requests, newest first.
+final myWorkRequestsProvider = FutureProvider<List<WorkBookingListItem>>((
+  ref,
+) async {
+  final WorkerHiringRepository? repo = ref.watch(
+    workerHiringRepositoryProvider,
+  );
+  if (repo == null) return const <WorkBookingListItem>[];
+  return repo.listMyWorkRequests();
+}, retry: (_, _) => null);
+
 /// Orchestrates booking creation and guarded lifecycle actions.
 ///
 /// While a request is in flight further calls return null without hitting
@@ -205,6 +228,7 @@ class WorkerBookingController extends Notifier<AsyncValue<WorkBookingModel?>> {
     try {
       final WorkBookingModel booking = await action(repo);
       state = AsyncValue<WorkBookingModel?>.data(booking);
+      _invalidateBookingLists();
       if (invalidateBookingId != null) {
         ref.invalidate(workBookingProvider(invalidateBookingId));
       }
@@ -216,6 +240,11 @@ class WorkerBookingController extends Notifier<AsyncValue<WorkBookingModel?>> {
       );
       return null;
     }
+  }
+
+  void _invalidateBookingLists() {
+    ref.invalidate(myBookingsProvider);
+    ref.invalidate(myWorkRequestsProvider);
   }
 }
 
@@ -256,6 +285,8 @@ class WorkerPaymentController extends Notifier<AsyncValue<WorkPaymentModel?>> {
       );
       state = AsyncValue<WorkPaymentModel?>.data(payment);
       ref.invalidate(workPaymentProvider(bookingId));
+      ref.invalidate(myBookingsProvider);
+      ref.invalidate(myWorkRequestsProvider);
       return payment;
     } catch (error, stackTrace) {
       state = AsyncValue<WorkPaymentModel?>.error(
