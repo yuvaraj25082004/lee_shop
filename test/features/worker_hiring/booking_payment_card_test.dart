@@ -374,4 +374,77 @@ void main() {
     expect(find.text('Payment received'), findsOneWidget);
     expect(find.text('UPI payment'), findsOneWidget);
   });
+
+  testWidgets('customer pending payment shows method guidance and refresh', (
+    WidgetTester tester,
+  ) async {
+    final FakeWorkerHiringRepository repo = FakeWorkerHiringRepository(
+      currentUserId: 'u1',
+      bookings: <WorkBookingModel>[
+        fakeBooking(paymentMethod: WorkerPaymentMethod.upi),
+      ],
+      payments: <WorkPaymentModel>[
+        fakePayment(paymentMethod: WorkerPaymentMethod.upi),
+      ],
+    );
+    await _pumpCard(tester, repo, currentUserId: 'u1');
+
+    expect(find.byKey(const Key('payment_help_note')), findsOneWidget);
+    expect(
+      find.text(
+        'Send the payment to the worker by UPI. Keep your transaction '
+        'reference until they record receipt.',
+      ),
+      findsOneWidget,
+    );
+
+    final int callsBeforeRefresh = repo.getPaymentCalls;
+    await tester.tap(find.byKey(const Key('payment_refresh_button')));
+    await tester.pumpAndSettle();
+    expect(repo.getPaymentCalls, greaterThan(callsBeforeRefresh));
+    expect(find.text('Payment pending'), findsOneWidget);
+  });
+
+  testWidgets('worker pending payment shows receipt guidance', (
+    WidgetTester tester,
+  ) async {
+    final FakeWorkerHiringRepository repo = FakeWorkerHiringRepository(
+      currentUserId: 'worker_user_w1',
+      bookings: <WorkBookingModel>[fakeBooking()],
+      payments: <WorkPaymentModel>[fakePayment()],
+    );
+    await _pumpCard(tester, repo, currentUserId: 'worker_user_w1');
+
+    expect(
+      find.text(
+        'Only mark this as received after confirming the full amount. '
+        'Receipt facts cannot be changed later.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('customer pending payment fits a narrow phone width', (
+    WidgetTester tester,
+  ) async {
+    final FakeWorkerHiringRepository repo = FakeWorkerHiringRepository(
+      currentUserId: 'u1',
+      bookings: <WorkBookingModel>[
+        fakeBooking(paymentMethod: WorkerPaymentMethod.upi),
+      ],
+      payments: <WorkPaymentModel>[
+        fakePayment(paymentMethod: WorkerPaymentMethod.upi),
+      ],
+    );
+    await _pumpCard(
+      tester,
+      repo,
+      currentUserId: 'u1',
+      size: const Size(360, 800),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('payment_help_note')), findsOneWidget);
+    expect(find.byKey(const Key('booking_payment_card')), findsOneWidget);
+  });
 }

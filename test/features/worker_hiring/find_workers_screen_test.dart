@@ -450,4 +450,43 @@ void main() {
     expect(find.byKey(const Key('worker_filter_search')), findsNothing);
     expect(repo.publicSearchCalls, 0);
   });
+
+  testWidgets('filters and worker card fit a narrow phone width', (
+    WidgetTester tester,
+  ) async {
+    final FakeWorkerHiringRepository repo = FakeWorkerHiringRepository(
+      publicWorkers: <PublicWorkerProfileModel>[
+        fakePublicWorker(
+          id: 'w1',
+          fullName: 'Ravi Kumar',
+          primarySkill: 'Electrician',
+          additionalSkills: const <String>['Plumber', 'Painter'],
+          expectedDailySalaryPaise: 80000,
+          workLocation: 'Chennai',
+          yearsExperience: 5,
+        ),
+      ],
+    );
+    await _pumpFindWorkers(tester, repo);
+
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('worker_filter_card')), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('worker_card_w1')),
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('find_workers_list')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('worker_card_w1')), findsOneWidget);
+  });
 }

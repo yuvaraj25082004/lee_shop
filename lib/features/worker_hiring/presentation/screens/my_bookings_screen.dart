@@ -95,19 +95,36 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
         ),
         data: (List<WorkBookingListItem> items) {
           if (items.isEmpty) {
-            return EmptyState(
-              key: const Key('my_bookings_empty'),
-              icon: Icons.event_note_outlined,
-              title: 'No bookings yet',
-              message:
-                  'When you hire a worker, your requests and their status '
-                  'will appear here.',
-              action: AppButton(
-                key: const Key('my_bookings_find_workers'),
-                label: 'Find Workers',
-                icon: Icons.search,
-                expand: false,
-                onPressed: () => context.push(AppRoutes.workHireFindWorkers),
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                key: const Key('my_bookings_empty_list'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.xl,
+                ),
+                children: <Widget>[
+                  const SizedBox(height: AppSpacing.lg),
+                  EmptyState(
+                    key: const Key('my_bookings_empty'),
+                    icon: Icons.event_note_outlined,
+                    title: 'No bookings yet',
+                    message:
+                        'When you hire a worker, your requests and their '
+                        'status will appear here.',
+                    action: AppButton(
+                      key: const Key('my_bookings_find_workers'),
+                      label: 'Find Workers',
+                      icon: Icons.search,
+                      expand: false,
+                      onPressed: () =>
+                          context.push(AppRoutes.workHireFindWorkers),
+                    ),
+                  ),
+                ],
               ),
             );
           }
@@ -118,7 +135,12 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
             child: ListView(
               key: const Key('my_bookings_list'),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.xl,
+              ),
               children: <Widget>[
                 _StatusFilterBar(
                   keyPrefix: 'my_bookings_filter',

@@ -187,6 +187,7 @@ void main() {
 
     expect(find.byKey(const Key('my_work_requests_empty')), findsOneWidget);
     expect(find.text('No work requests yet'), findsOneWidget);
+    expect(find.byType(RefreshIndicator), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('my_work_requests_register')));
     await tester.pumpAndSettle();

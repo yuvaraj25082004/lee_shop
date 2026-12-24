@@ -255,6 +255,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     final TextTheme text = Theme.of(context).textTheme;
     final ColorScheme colors = Theme.of(context).colorScheme;
     final DateFormat dateFormat = DateFormat('d MMM yyyy');
+    final DateFormat dateTimeFormat = DateFormat('d MMM yyyy, h:mm a');
     final String? reason = booking.statusReason?.trim();
     final bool customer = booking.isCustomer(currentUserId);
     final bool worker = booking.isWorker(currentUserId);
@@ -284,226 +285,450 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       }
     }
 
-    return ListView(
-      key: const Key('booking_detail_body'),
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      children: <Widget>[
-        Card(
-          key: const Key('booking_status_card'),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Expanded(
-                      child: Text('Booking status', style: text.titleMedium),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    BookingStatusBadge(
-                      key: const Key('booking_status_label'),
-                      status: booking.status,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(booking.status.description, style: text.bodyMedium),
-                if (reason != null && reason.isNotEmpty) ...<Widget>[
+    final String guidance = _nextStepGuidance(
+      booking,
+      customer: customer,
+      worker: worker,
+    );
+    final List<Widget> actionButtons = <Widget>[
+      if (canCancel)
+        AppButton(
+          key: const Key('booking_action_cancel'),
+          label: 'Cancel booking',
+          icon: Icons.cancel_outlined,
+          variant: AppButtonVariant.outlined,
+          isLoading: _busyAction == 'cancel',
+          onPressed: _busy ? null : () => _onCancel(booking),
+        ),
+      if (canAccept)
+        AppButton(
+          key: const Key('booking_action_accept'),
+          label: 'Accept request',
+          icon: Icons.check_circle_outline,
+          isLoading: _busyAction == 'accept',
+          onPressed: _busy ? null : () => _onAccept(booking),
+        ),
+      if (canReject)
+        AppButton(
+          key: const Key('booking_action_reject'),
+          label: 'Reject request',
+          icon: Icons.close_outlined,
+          variant: AppButtonVariant.outlined,
+          isLoading: _busyAction == 'reject',
+          onPressed: _busy ? null : () => _onReject(booking),
+        ),
+      if (canStart)
+        AppButton(
+          key: const Key('booking_action_start'),
+          label: 'Start work',
+          icon: Icons.play_arrow_outlined,
+          isLoading: _busyAction == 'start',
+          onPressed: _busy ? null : () => _onStart(booking),
+        ),
+      if (canComplete)
+        AppButton(
+          key: const Key('booking_action_complete'),
+          label: 'Mark as completed',
+          icon: Icons.task_alt_outlined,
+          isLoading: _busyAction == 'complete',
+          onPressed: _busy ? null : () => _onComplete(booking),
+        ),
+    ];
+
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        key: const Key('booking_detail_body'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
+        children: <Widget>[
+          Card(
+            key: const Key('booking_status_card'),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: Text('Booking status', style: text.titleMedium),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      BookingStatusBadge(
+                        key: const Key('booking_status_label'),
+                        status: booking.status,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(booking.status.description, style: text.bodyMedium),
                   const SizedBox(height: AppSpacing.md),
                   Container(
-                    key: const Key('booking_status_reason'),
+                    key: const Key('booking_next_step'),
                     width: double.infinity,
                     padding: const EdgeInsets.all(AppSpacing.md),
                     decoration: BoxDecoration(
                       color: colors.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Column(
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Reason', style: text.labelLarge),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(reason, style: text.bodyMedium),
+                        Icon(
+                          Icons.lightbulb_outline,
+                          size: 18,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text('Next step', style: text.labelLarge),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(guidance, style: text.bodySmall),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Worker and work', style: text.titleMedium),
-                const SizedBox(height: AppSpacing.sm),
-                _DetailRow(label: 'Worker', value: booking.workerName),
-                _DetailRow(
-                  label: 'Primary skill',
-                  value: booking.workerPrimarySkill,
-                ),
-                _DetailRow(label: 'Requested by', value: booking.customerName),
-                _DetailRow(
-                  label: 'Work date',
-                  value: dateFormat.format(booking.workDate),
-                ),
-                _DetailRow(label: 'Duration', value: duration),
-                _DetailRow(label: 'Work location', value: booking.workLocation),
-                _DetailRow(
-                  label: 'Contact number',
-                  value: booking.contactNumber,
-                ),
-                _DetailRow(
-                  label: 'Payment method',
-                  value: booking.paymentMethod.label,
-                ),
-                _DetailRow(
-                  label: 'Daily salary',
-                  value: '${Money.formatPaise(booking.dailySalaryPaise)} / day',
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                  child: Row(
-                    children: <Widget>[
-                      SizedBox(
-                        width: 124,
-                        child: Text(
-                          'Estimated total',
-                          style: text.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: PriceText(
-                          booking.estimatedTotalPaise,
-                          key: const Key('booking_total'),
-                          style: text.titleMedium?.copyWith(
-                            color: colors.primary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        BookingPaymentCard(bookingId: booking.id, currentUserId: currentUserId),
-        const SizedBox(height: AppSpacing.md),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Work description', style: text.titleMedium),
-                const SizedBox(height: AppSpacing.sm),
-                Text(booking.workDescription, style: text.bodyMedium),
-              ],
-            ),
-          ),
-        ),
-        if (instructions != null && instructions.isNotEmpty) ...<Widget>[
-          const SizedBox(height: AppSpacing.md),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text('Additional instructions', style: text.titleMedium),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(instructions, style: text.bodyMedium),
-                ],
-              ),
-            ),
-          ),
-        ],
-        if (hasActions || _actionError != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.lg),
-          Card(
-            key: const Key('booking_actions_card'),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text('Actions', style: text.titleMedium),
-                  const SizedBox(height: AppSpacing.md),
-                  if (canCancel)
-                    AppButton(
-                      key: const Key('booking_action_cancel'),
-                      label: 'Cancel booking',
-                      icon: Icons.cancel_outlined,
-                      variant: AppButtonVariant.outlined,
-                      isLoading: _busyAction == 'cancel',
-                      onPressed: _busy ? null : () => _onCancel(booking),
-                    ),
-                  if (canAccept)
-                    AppButton(
-                      key: const Key('booking_action_accept'),
-                      label: 'Accept request',
-                      icon: Icons.check_circle_outline,
-                      isLoading: _busyAction == 'accept',
-                      onPressed: _busy ? null : () => _onAccept(booking),
-                    ),
-                  if (canAccept && canReject)
-                    const SizedBox(height: AppSpacing.sm),
-                  if (canReject)
-                    AppButton(
-                      key: const Key('booking_action_reject'),
-                      label: 'Reject request',
-                      icon: Icons.close_outlined,
-                      variant: AppButtonVariant.outlined,
-                      isLoading: _busyAction == 'reject',
-                      onPressed: _busy ? null : () => _onReject(booking),
-                    ),
-                  if (canStart)
-                    AppButton(
-                      key: const Key('booking_action_start'),
-                      label: 'Start work',
-                      icon: Icons.play_arrow_outlined,
-                      isLoading: _busyAction == 'start',
-                      onPressed: _busy ? null : () => _onStart(booking),
-                    ),
-                  if (canComplete)
-                    AppButton(
-                      key: const Key('booking_action_complete'),
-                      label: 'Mark as completed',
-                      icon: Icons.task_alt_outlined,
-                      isLoading: _busyAction == 'complete',
-                      onPressed: _busy ? null : () => _onComplete(booking),
-                    ),
-                  if (_actionError != null) ...<Widget>[
+                  if (reason != null && reason.isNotEmpty) ...<Widget>[
                     const SizedBox(height: AppSpacing.md),
-                    Text(
-                      _actionError!,
-                      key: const Key('booking_action_error'),
-                      style: text.bodyMedium?.copyWith(color: colors.error),
+                    Container(
+                      key: const Key('booking_status_reason'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: colors.errorContainer.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text('Reason', style: text.labelLarge),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(reason, style: text.bodyMedium),
+                        ],
+                      ),
                     ),
                   ],
                 ],
               ),
             ),
           ),
-        ] else if (hint != null) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
-          Text(
-            hint,
-            key: const Key('booking_no_actions_hint'),
-            style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Work and booking', style: text.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  _DetailRow(label: 'Worker', value: booking.workerName),
+                  _DetailRow(
+                    label: 'Primary skill',
+                    value: booking.workerPrimarySkill,
+                  ),
+                  _DetailRow(
+                    label: 'Requested by',
+                    value: booking.customerName,
+                  ),
+                  _DetailRow(
+                    label: 'Work date',
+                    value: dateFormat.format(booking.workDate),
+                  ),
+                  _DetailRow(label: 'Duration', value: duration),
+                  _DetailRow(
+                    label: 'Work location',
+                    value: booking.workLocation,
+                  ),
+                  _DetailRow(
+                    label: 'Contact number',
+                    value: booking.contactNumber,
+                  ),
+                  _DetailRow(
+                    label: 'Payment method',
+                    value: booking.paymentMethod.label,
+                  ),
+                ],
+              ),
+            ),
           ),
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            key: const Key('booking_price_card'),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Price breakdown', style: text.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  _DetailRow(
+                    label: 'Daily salary',
+                    value:
+                        '${Money.formatPaise(booking.dailySalaryPaise)} / day',
+                  ),
+                  _DetailRow(
+                    label: 'Number of days',
+                    value: '${booking.numberOfDays}',
+                  ),
+                  const Divider(height: AppSpacing.lg),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text('Estimated total', style: text.labelLarge),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              'Fixed when this request was sent.',
+                              style: text.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      PriceText(
+                        booking.estimatedTotalPaise,
+                        key: const Key('booking_total'),
+                        style: text.titleMedium?.copyWith(
+                          color: colors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          BookingPaymentCard(
+            bookingId: booking.id,
+            currentUserId: currentUserId,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Work description', style: text.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(booking.workDescription, style: text.bodyMedium),
+                ],
+              ),
+            ),
+          ),
+          if (instructions != null && instructions.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text('Additional instructions', style: text.titleMedium),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(instructions, style: text.bodyMedium),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            key: const Key('booking_activity_card'),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Activity', style: text.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  _ActivityRow(
+                    icon: Icons.send_outlined,
+                    label: 'Request sent',
+                    value: dateTimeFormat.format(booking.createdAt.toLocal()),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  _ActivityRow(
+                    icon: Icons.update_outlined,
+                    label: 'Last updated',
+                    value: dateTimeFormat.format(booking.updatedAt.toLocal()),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (hasActions || _actionError != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.lg),
+            Card(
+              key: const Key('booking_actions_card'),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text('Actions', style: text.titleMedium),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      _actionsHelp(
+                        canCancel: canCancel,
+                        canAccept: canAccept,
+                        canReject: canReject,
+                        canStart: canStart,
+                        canComplete: canComplete,
+                      ),
+                      style: text.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    for (int i = 0; i < actionButtons.length; i++) ...<Widget>[
+                      if (i > 0) const SizedBox(height: AppSpacing.sm),
+                      actionButtons[i],
+                    ],
+                    if (_actionError != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        _actionError!,
+                        key: const Key('booking_action_error'),
+                        style: text.bodyMedium?.copyWith(color: colors.error),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ] else if (hint != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              hint,
+              key: const Key('booking_no_actions_hint'),
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ],
         ],
-        const SizedBox(height: AppSpacing.xl),
+      ),
+    );
+  }
+
+  static String _nextStepGuidance(
+    WorkBookingModel booking, {
+    required bool customer,
+    required bool worker,
+  }) {
+    return switch (booking.status) {
+      WorkerBookingStatus.pending =>
+        customer
+            ? 'You can cancel this request while it is pending. The '
+                  'worker\'s response will appear here.'
+            : worker
+            ? 'Accept to confirm this job, or reject it with a reason.'
+            : 'Waiting for the worker to respond.',
+      WorkerBookingStatus.accepted =>
+        worker
+            ? 'Start the work when you begin. Mark it completed once the '
+                  'work is finished.'
+            : customer
+            ? 'Pull down or tap refresh to see status updates. The worker '
+                  'marks the work completed when finished.'
+            : 'The worker has accepted this request.',
+      WorkerBookingStatus.inProgress =>
+        worker
+            ? 'Mark the work as completed once it is finished.'
+            : customer
+            ? 'Work has started. The worker will mark it completed when '
+                  'finished.'
+            : 'Work is in progress.',
+      WorkerBookingStatus.completed =>
+        'This booking is closed. The worker records payment receipt '
+            'separately in the payment section.',
+      WorkerBookingStatus.rejected =>
+        'This request is closed. You can find another available worker from '
+            'Find Workers.',
+      WorkerBookingStatus.cancelled =>
+        'This request is closed. You can send a new hire request from Find '
+            'Workers.',
+      WorkerBookingStatus.unknown =>
+        'Pull down or tap refresh to load the latest status.',
+    };
+  }
+
+  static String _actionsHelp({
+    required bool canCancel,
+    required bool canAccept,
+    required bool canReject,
+    required bool canStart,
+    required bool canComplete,
+  }) {
+    if (canAccept || canReject) {
+      return 'Review the request and choose one action. These steps cannot '
+          'be undone from the app.';
+    }
+    if (canStart) {
+      return 'Start the work when you begin. You can mark it completed later.';
+    }
+    if (canComplete) {
+      return 'Mark the work completed once it is finished. This closes the '
+          'booking.';
+    }
+    if (canCancel) {
+      return 'Cancel only if you no longer need this worker. They will stop '
+          'seeing this request.';
+    }
+    return '';
+  }
+}
+
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Icon(icon, size: 18, color: colors.onSurfaceVariant),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                label,
+                style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(value, style: text.bodyMedium),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -614,20 +839,20 @@ class _DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs + 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           SizedBox(
-            width: 124,
+            width: 116,
             child: Text(
               label,
-              style: text.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             ),
           ),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(child: Text(value, style: text.bodyMedium)),
         ],
       ),

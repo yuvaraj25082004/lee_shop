@@ -16,7 +16,12 @@ class WorkHireHomeScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Work Hire')),
       body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
         children: <Widget>[
           Text(
             'Hire local workers or offer your skills.',
@@ -29,6 +34,11 @@ class WorkHireHomeScreen extends StatelessWidget {
             style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: AppSpacing.lg),
+          Text(
+            'For customers',
+            style: text.labelLarge?.copyWith(color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpacing.sm),
           _WorkHireEntryCard(
             key: const Key('work_hire_find_workers_card'),
             icon: Icons.search,
@@ -39,19 +49,24 @@ class WorkHireHomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           _WorkHireEntryCard(
-            key: const Key('work_hire_register_card'),
-            icon: Icons.badge_outlined,
-            title: 'Register as Worker',
-            subtitle: 'Create or update your worker profile and availability.',
-            onTap: () => context.push(AppRoutes.workHireRegister),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _WorkHireEntryCard(
             key: const Key('work_hire_my_bookings_card'),
             icon: Icons.event_note_outlined,
             title: 'My Bookings',
             subtitle: 'Track the jobs you requested as a customer.',
             onTap: () => context.push(AppRoutes.workHireMyBookings),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'For workers',
+            style: text.labelLarge?.copyWith(color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _WorkHireEntryCard(
+            key: const Key('work_hire_register_card'),
+            icon: Icons.badge_outlined,
+            title: 'Register as Worker',
+            subtitle: 'Create or update your worker profile and availability.',
+            onTap: () => context.push(AppRoutes.workHireRegister),
           ),
           const SizedBox(height: AppSpacing.md),
           _WorkHireEntryCard(
@@ -95,6 +110,7 @@ class _WorkHireEntryCard extends StatelessWidget {
           child: Row(
             children: <Widget>[
               CircleAvatar(
+                radius: 24,
                 backgroundColor: colors.primaryContainer,
                 foregroundColor: colors.onPrimaryContainer,
                 child: Icon(icon),

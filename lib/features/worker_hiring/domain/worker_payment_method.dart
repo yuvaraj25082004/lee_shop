@@ -30,8 +30,12 @@ enum WorkerPaymentMethod {
 
   /// Plain-language explanation shown beside the payment selector.
   String get description => switch (this) {
-    WorkerPaymentMethod.cash => 'Pay the worker in cash.',
-    WorkerPaymentMethod.upi => 'Pay the worker by UPI.',
+    WorkerPaymentMethod.cash =>
+      'Pay the worker in cash after the work. The worker marks it as '
+          'received in the app.',
+    WorkerPaymentMethod.upi =>
+      'Pay the worker by UPI after the work. Keep the transaction reference '
+          'for your records; the worker marks it as received in the app.',
     WorkerPaymentMethod.unknown => 'Payment method not recognised.',
   };
 }

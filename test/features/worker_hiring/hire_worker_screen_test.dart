@@ -379,4 +379,78 @@ void main() {
     expect(find.text('Worker could not be loaded right now.'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
   });
+
+  testWidgets('hire form shows payment guidance, breakdown and terms', (
+    WidgetTester tester,
+  ) async {
+    final FakeWorkerHiringRepository repo = FakeWorkerHiringRepository(
+      publicWorkers: <PublicWorkerProfileModel>[
+        fakePublicWorker(expectedDailySalaryPaise: 80000),
+      ],
+    );
+    await _pumpHire(tester, repo);
+
+    expect(find.text('Job details'), findsOneWidget);
+    expect(find.text('Before you send'), findsOneWidget);
+    expect(
+      find.text(
+        'Pay the worker in cash after the work. The worker marks it as '
+        'received in the app.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      find.byKey(const Key('booking_number_of_days')),
+      '4',
+    );
+    await tester.pump();
+    expect(
+      find.text(
+        '${Money.formatPaise(80000)} × 4 days. '
+        'Final total is confirmed by the server on submit.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<PriceText>(find.byKey(const Key('booking_estimated_total')))
+          .paise,
+      320000,
+    );
+
+    await tester.tap(find.byKey(const Key('booking_payment_upi')));
+    await tester.pump();
+    expect(
+      find.textContaining('Keep the transaction reference'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('The worker records receipt in the app.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('hire form fits a narrow phone width without overflow', (
+    WidgetTester tester,
+  ) async {
+    final FakeWorkerHiringRepository repo = FakeWorkerHiringRepository(
+      publicWorkers: <PublicWorkerProfileModel>[fakePublicWorker()],
+    );
+    await _pumpHire(tester, repo);
+
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('booking_submit')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('booking_submit')), findsOneWidget);
+  });
 }

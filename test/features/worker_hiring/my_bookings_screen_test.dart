@@ -193,6 +193,7 @@ void main() {
 
     expect(find.byKey(const Key('my_bookings_empty')), findsOneWidget);
     expect(find.text('No bookings yet'), findsOneWidget);
+    expect(find.byType(RefreshIndicator), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('my_bookings_find_workers')));
     await tester.pumpAndSettle();

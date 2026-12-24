@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../core/errors/error_mapper.dart';
+import '../../../../core/format/money.dart';
 import '../../../../core/validation/validators.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
@@ -286,277 +287,473 @@ class _HireWorkerScreenState extends ConsumerState<HireWorkerScreen> {
         ? null
         : worker.expectedDailySalaryPaise * days;
 
+    final String dailyRate = Money.formatPaise(worker.expectedDailySalaryPaise);
+    final bool isCash = _paymentMethod == WorkerPaymentMethod.cash;
+
     return Form(
       key: _formKey,
-      child: ListView(
+      child: SingleChildScrollView(
         key: const Key('hire_worker_form'),
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: <Widget>[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Row(
-                children: <Widget>[
-                  WorkerProfilePhoto(photoUrl: photoUrl, size: 64),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Text(
-                                worker.fullName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.titleMedium,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    WorkerProfilePhoto(photoUrl: photoUrl, size: 64),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  worker.fullName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.titleMedium,
+                                ),
                               ),
-                            ),
-                            if (worker.isVerified) ...<Widget>[
-                              const SizedBox(width: AppSpacing.sm),
-                              const WorkerVerifiedBadge(),
+                              if (worker.isVerified) ...<Widget>[
+                                const SizedBox(width: AppSpacing.sm),
+                                const WorkerVerifiedBadge(),
+                              ],
                             ],
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          '${worker.primarySkill} · ${worker.workLocation}',
-                          style: text.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Row(
-                          children: <Widget>[
-                            PriceText(
-                              worker.expectedDailySalaryPaise,
-                              style: text.titleSmall?.copyWith(
-                                color: colors.primary,
-                              ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            '${worker.primarySkill} · ${worker.workLocation}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
                             ),
-                            Text(
-                              ' / day',
-                              style: text.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Row(
+                            children: <Widget>[
+                              PriceText(
+                                worker.expectedDailySalaryPaise,
+                                key: const Key('hire_worker_daily_rate'),
+                                style: text.titleSmall?.copyWith(
+                                  color: colors.primary,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          AppTextField(
-            key: const Key('booking_work_description'),
-            controller: _description,
-            label: 'Work description',
-            hint: 'Describe the work you need done',
-            enabled: !_busy,
-            maxLines: 3,
-            textInputAction: TextInputAction.newline,
-            onChanged: _onEdited,
-            validator: (String? v) {
-              final String value = v?.trim() ?? '';
-              if (value.length < 5) {
-                return 'Describe the work in at least 5 characters';
-              }
-              if (value.length > 1000) {
-                return 'Use 1000 characters or fewer';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          AppTextField(
-            key: const Key('booking_work_location'),
-            controller: _location,
-            label: 'Work location',
-            hint: 'Address, area or landmark',
-            enabled: !_busy,
-            textInputAction: TextInputAction.next,
-            onChanged: _onEdited,
-            validator: (String? v) {
-              final String value = v?.trim() ?? '';
-              if (value.length < 2) return 'Enter the work location';
-              if (value.length > 200) return 'Use 200 characters or fewer';
-              return null;
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          InkWell(
-            key: const Key('booking_pick_date'),
-            onTap: _busy ? null : _pickDate,
-            child: InputDecorator(
-              isEmpty: _workDate == null,
-              decoration: InputDecoration(
-                labelText: 'Work date',
-                errorText: _dateError,
-                prefixIcon: const Icon(Icons.calendar_today_outlined),
-              ),
-              child: Text(
-                _workDate == null ? 'Select a date' : _fmtDate(_workDate!),
-                style: _workDate == null
-                    ? text.bodyMedium?.copyWith(color: colors.onSurfaceVariant)
-                    : text.bodyMedium,
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          AppTextField(
-            key: const Key('booking_number_of_days'),
-            controller: _days,
-            label: 'Number of days',
-            hint: '1 to 30',
-            enabled: !_busy,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.next,
-            onChanged: _onEdited,
-            validator: (String? v) {
-              final int? value = int.tryParse(v?.trim() ?? '');
-              if (value == null || value < 1 || value > 30) {
-                return 'Enter a number of days between 1 and 30';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          AppTextField(
-            key: const Key('booking_contact_number'),
-            controller: _contact,
-            label: 'Contact number',
-            hint: '10-digit mobile number',
-            enabled: !_busy,
-            keyboardType: TextInputType.phone,
-            textInputAction: TextInputAction.next,
-            onChanged: _onEdited,
-            validator: Validators.phone,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          AppTextField(
-            key: const Key('booking_additional_instructions'),
-            controller: _instructions,
-            label: 'Additional instructions (optional)',
-            hint: 'Anything the worker should know',
-            enabled: !_busy,
-            maxLines: 2,
-            textInputAction: TextInputAction.newline,
-            onChanged: _onEdited,
-            validator: (String? v) {
-              if ((v?.trim().length ?? 0) > 1000) {
-                return 'Use 1000 characters or fewer';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Payment method', style: text.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children:
-                <WorkerPaymentMethod>[
-                      WorkerPaymentMethod.cash,
-                      WorkerPaymentMethod.upi,
-                    ]
-                    .map((WorkerPaymentMethod method) {
-                      final bool selected = _paymentMethod == method;
-                      return ChoiceChip(
-                        key: Key(
-                          'booking_payment_${method.dbValue.toLowerCase()}',
-                        ),
-                        label: Text(method.label),
-                        selected: selected,
-                        onSelected: _busy
-                            ? null
-                            : (bool value) {
-                                if (!value) return;
-                                setState(() {
-                                  _paymentMethod = method;
-                                  _submitError = null;
-                                });
-                              },
-                      );
-                    })
-                    .toList(growable: false),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            _paymentMethod.description,
-            style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Card(
-            key: const Key('booking_estimate_card'),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text('Estimated total', style: text.titleMedium),
+                              Text(
+                                ' / day',
+                                style: text.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                      if (estimatedTotal != null)
-                        PriceText(
-                          estimatedTotal,
-                          key: const Key('booking_estimated_total'),
-                          style: text.titleMedium?.copyWith(
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text('Job details', style: text.titleMedium),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Tell the worker what needs to be done and when.',
+                      style: text.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    AppTextField(
+                      key: const Key('booking_work_description'),
+                      controller: _description,
+                      label: 'Work description',
+                      hint: 'Describe the work you need done',
+                      enabled: !_busy,
+                      maxLines: 3,
+                      textInputAction: TextInputAction.newline,
+                      onChanged: _onEdited,
+                      validator: (String? v) {
+                        final String value = v?.trim() ?? '';
+                        if (value.length < 5) {
+                          return 'Describe the work in at least 5 characters';
+                        }
+                        if (value.length > 1000) {
+                          return 'Use 1000 characters or fewer';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppTextField(
+                      key: const Key('booking_work_location'),
+                      controller: _location,
+                      label: 'Work location',
+                      hint: 'Address, area or landmark',
+                      enabled: !_busy,
+                      textInputAction: TextInputAction.next,
+                      onChanged: _onEdited,
+                      validator: (String? v) {
+                        final String value = v?.trim() ?? '';
+                        if (value.length < 2) return 'Enter the work location';
+                        if (value.length > 200) {
+                          return 'Use 200 characters or fewer';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    InkWell(
+                      key: const Key('booking_pick_date'),
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: _busy ? null : _pickDate,
+                      child: InputDecorator(
+                        isEmpty: _workDate == null,
+                        decoration: InputDecoration(
+                          labelText: 'Work date',
+                          errorText: _dateError,
+                          prefixIcon: const Icon(Icons.calendar_today_outlined),
+                          suffixIcon: const Icon(Icons.expand_more),
+                        ),
+                        child: Text(
+                          _workDate == null
+                              ? 'Select a date'
+                              : _fmtDate(_workDate!),
+                          style: _workDate == null
+                              ? text.bodyMedium?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                )
+                              : text.bodyMedium,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppTextField(
+                      key: const Key('booking_number_of_days'),
+                      controller: _days,
+                      label: 'Number of days',
+                      hint: '1 to 30',
+                      enabled: !_busy,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.next,
+                      onChanged: _onEdited,
+                      validator: (String? v) {
+                        final int? value = int.tryParse(v?.trim() ?? '');
+                        if (value == null || value < 1 || value > 30) {
+                          return 'Enter a number of days between 1 and 30';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppTextField(
+                      key: const Key('booking_contact_number'),
+                      controller: _contact,
+                      label: 'Contact number',
+                      hint: '10-digit mobile number',
+                      enabled: !_busy,
+                      keyboardType: TextInputType.phone,
+                      textInputAction: TextInputAction.next,
+                      onChanged: _onEdited,
+                      validator: Validators.phone,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppTextField(
+                      key: const Key('booking_additional_instructions'),
+                      controller: _instructions,
+                      label: 'Additional instructions (optional)',
+                      hint: 'Anything the worker should know',
+                      enabled: !_busy,
+                      maxLines: 2,
+                      textInputAction: TextInputAction.newline,
+                      onChanged: _onEdited,
+                      validator: (String? v) {
+                        if ((v?.trim().length ?? 0) > 1000) {
+                          return 'Use 1000 characters or fewer';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text('Payment method', style: text.titleMedium),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Choose how you will pay the worker after the work. '
+                      'Payment is arranged directly with the worker.',
+                      style: text.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children:
+                          <WorkerPaymentMethod>[
+                                WorkerPaymentMethod.cash,
+                                WorkerPaymentMethod.upi,
+                              ]
+                              .map((WorkerPaymentMethod method) {
+                                final bool selected = _paymentMethod == method;
+                                return ChoiceChip(
+                                  key: Key(
+                                    'booking_payment_${method.dbValue.toLowerCase()}',
+                                  ),
+                                  label: Text(method.label),
+                                  selected: selected,
+                                  onSelected: _busy
+                                      ? null
+                                      : (bool value) {
+                                          if (!value) return;
+                                          setState(() {
+                                            _paymentMethod = method;
+                                            _submitError = null;
+                                          });
+                                        },
+                                );
+                              })
+                              .toList(growable: false),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Icon(
+                            isCash
+                                ? Icons.payments_outlined
+                                : Icons.qr_code_2_outlined,
+                            size: 18,
                             color: colors.primary,
                           ),
-                        )
-                      else
-                        Text(
-                          '—',
-                          key: const Key('booking_estimated_total'),
-                          style: text.titleMedium,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    estimatedTotal == null
-                        ? 'Enter a valid number of days to see an estimate.'
-                        : 'Daily salary × $days ${days == 1 ? 'day' : 'days'}. '
-                              'Final total is confirmed by the server on '
-                              'submit.',
-                    style: text.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              _paymentMethod.description,
+                              key: const Key('booking_payment_method_note'),
+                              style: text.bodySmall,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Card(
+              key: const Key('booking_estimate_card'),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            'Estimated total',
+                            style: text.titleMedium,
+                          ),
+                        ),
+                        if (estimatedTotal != null)
+                          PriceText(
+                            estimatedTotal,
+                            key: const Key('booking_estimated_total'),
+                            style: text.titleMedium?.copyWith(
+                              color: colors.primary,
+                            ),
+                          )
+                        else
+                          Text(
+                            '—',
+                            key: const Key('booking_estimated_total'),
+                            style: text.titleMedium,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (days != null) ...<Widget>[
+                      _EstimateLine(
+                        label: 'Daily salary',
+                        value: '$dailyRate / day',
+                      ),
+                      _EstimateLine(
+                        label: 'Number of days',
+                        value: '$days ${days == 1 ? 'day' : 'days'}',
+                      ),
+                      const Divider(height: AppSpacing.lg),
+                      Text(
+                        '$dailyRate × $days ${days == 1 ? 'day' : 'days'}. '
+                        'Final total is confirmed by the server on submit.',
+                        style: text.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ] else
+                      Text(
+                        'Enter a valid number of days to see an estimate.',
+                        style: text.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text('Before you send', style: text.titleMedium),
+                    const SizedBox(height: AppSpacing.sm),
+                    const _PolicyLine(
+                      icon: Icons.how_to_reg_outlined,
+                      text:
+                          'Your request goes to the worker for approval. You can '
+                          'cancel it only while it is still pending.',
+                    ),
+                    const _PolicyLine(
+                      icon: Icons.receipt_long_outlined,
+                      text:
+                          'The daily rate and total are fixed from the worker '
+                          'profile when you submit.',
+                    ),
+                    const _PolicyLine(
+                      icon: Icons.payments_outlined,
+                      text:
+                          'Payment is made directly to the worker by the method '
+                          'you choose. The worker records receipt in the app.',
+                    ),
+                    const _PolicyLine(
+                      icon: Icons.event_note_outlined,
+                      text:
+                          'Track booking and payment updates from My Bookings.',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_submitError != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                _submitError!,
+                key: const Key('booking_submit_error'),
+                style: text.bodyMedium?.copyWith(color: colors.error),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(
+              key: const Key('booking_submit'),
+              label: 'Send hire request',
+              icon: Icons.send_outlined,
+              isLoading: _submitting,
+              onPressed: _busy ? null : () => _submit(worker),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'The worker can accept or reject your request. You will see their '
+              'response in My Bookings.',
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EstimateLine extends StatelessWidget {
+  const _EstimateLine({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              label,
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Text(value, style: text.bodyMedium),
+        ],
+      ),
+    );
+  }
+}
+
+class _PolicyLine extends StatelessWidget {
+  const _PolicyLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(icon, size: 18, color: colors.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              text,
+              style: textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
             ),
           ),
-          if (_submitError != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              _submitError!,
-              key: const Key('booking_submit_error'),
-              style: text.bodyMedium?.copyWith(color: colors.error),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-          AppButton(
-            key: const Key('booking_submit'),
-            label: 'Send hire request',
-            icon: Icons.send_outlined,
-            isLoading: _submitting,
-            onPressed: _busy ? null : () => _submit(worker),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Your request will be sent to the worker for approval. The '
-            'booking price is fixed at the time you submit.',
-            style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: AppSpacing.xl),
         ],
       ),
     );

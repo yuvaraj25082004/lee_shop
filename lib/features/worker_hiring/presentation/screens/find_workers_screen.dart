@@ -34,6 +34,8 @@ class _FindWorkersScreenState extends ConsumerState<FindWorkersScreen> {
   final TextEditingController _locationController = TextEditingController();
   final TextEditingController _minSalaryController = TextEditingController();
   final TextEditingController _maxSalaryController = TextEditingController();
+  final GlobalKey<FormFieldState<String>> _skillFieldKey =
+      GlobalKey<FormFieldState<String>>();
 
   String _skill = '';
   String? _filterError;
@@ -136,6 +138,7 @@ class _FindWorkersScreenState extends ConsumerState<FindWorkersScreen> {
       _maxSalaryController.clear();
       _filterError = null;
     });
+    _skillFieldKey.currentState?.didChange('');
     FocusScope.of(context).unfocus();
     ref
         .read(workerSearchControllerProvider.notifier)
@@ -187,9 +190,15 @@ class _FindWorkersScreenState extends ConsumerState<FindWorkersScreen> {
         child: ListView(
           key: const Key('find_workers_list'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
           children: <Widget>[
             _FilterCard(
+              skillFieldKey: _skillFieldKey,
               skill: _skill,
               locationController: _locationController,
               minSalaryController: _minSalaryController,
@@ -353,6 +362,7 @@ class _FindWorkersAppBar extends StatelessWidget
 
 class _FilterCard extends StatelessWidget {
   const _FilterCard({
+    required this.skillFieldKey,
     required this.skill,
     required this.locationController,
     required this.minSalaryController,
@@ -365,6 +375,7 @@ class _FilterCard extends StatelessWidget {
     required this.onClear,
   });
 
+  final GlobalKey<FormFieldState<String>> skillFieldKey;
   final String skill;
   final TextEditingController locationController;
   final TextEditingController minSalaryController;
@@ -394,31 +405,32 @@ class _FilterCard extends StatelessWidget {
               'Only approved and available workers are shown.',
               style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             ),
-            const SizedBox(height: AppSpacing.md),
-            InputDecorator(
-              decoration: const InputDecoration(labelText: 'Skill'),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  key: const Key('worker_filter_skill'),
-                  value: skill,
-                  isDense: true,
-                  isExpanded: true,
-                  items: <DropdownMenuItem<String>>[
-                    const DropdownMenuItem<String>(
-                      value: '',
-                      child: Text('All skills'),
-                    ),
-                    ...kWorkerPrimarySkills.map(
-                      (String item) => DropdownMenuItem<String>(
-                        value: item,
-                        child: Text(item),
-                      ),
-                    ),
-                  ],
-                  onChanged: isSearching
-                      ? null
-                      : (String? value) => onSkillChanged(value ?? ''),
+            const SizedBox(height: AppSpacing.lg),
+            KeyedSubtree(
+              key: const Key('worker_filter_skill'),
+              child: DropdownButtonFormField<String>(
+                key: skillFieldKey,
+                initialValue: skill,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Skill',
+                  prefixIcon: Icon(Icons.handyman_outlined),
                 ),
+                items: <DropdownMenuItem<String>>[
+                  const DropdownMenuItem<String>(
+                    value: '',
+                    child: Text('All skills'),
+                  ),
+                  ...kWorkerPrimarySkills.map(
+                    (String item) => DropdownMenuItem<String>(
+                      value: item,
+                      child: Text(item),
+                    ),
+                  ),
+                ],
+                onChanged: isSearching
+                    ? null
+                    : (String? value) => onSkillChanged(value ?? ''),
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -431,7 +443,12 @@ class _FilterCard extends StatelessWidget {
               textInputAction: TextInputAction.next,
               onChanged: onFilterEdited,
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'Daily salary range (₹)',
+              style: text.labelLarge?.copyWith(color: colors.onSurface),
+            ),
+            const SizedBox(height: AppSpacing.sm),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -439,7 +456,7 @@ class _FilterCard extends StatelessWidget {
                   child: AppTextField(
                     key: const Key('worker_filter_min_salary'),
                     controller: minSalaryController,
-                    label: 'Min daily salary (₹)',
+                    label: 'Minimum',
                     hint: 'e.g. 500',
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
@@ -453,7 +470,7 @@ class _FilterCard extends StatelessWidget {
                   child: AppTextField(
                     key: const Key('worker_filter_max_salary'),
                     controller: maxSalaryController,
-                    label: 'Max daily salary (₹)',
+                    label: 'Maximum',
                     hint: 'e.g. 1500',
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
@@ -476,18 +493,18 @@ class _FilterCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: AppSpacing.lg),
-            Row(
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
               children: <Widget>[
-                Expanded(
-                  child: AppButton(
-                    key: const Key('worker_filter_search'),
-                    label: 'Search',
-                    icon: Icons.search,
-                    isLoading: isSearching,
-                    onPressed: isSearching ? null : onSearch,
-                  ),
+                AppButton(
+                  key: const Key('worker_filter_search'),
+                  label: 'Search',
+                  icon: Icons.search,
+                  expand: false,
+                  isLoading: isSearching,
+                  onPressed: isSearching ? null : onSearch,
                 ),
-                const SizedBox(width: AppSpacing.sm),
                 AppButton(
                   key: const Key('worker_filter_clear'),
                   label: 'Clear',
@@ -533,7 +550,7 @@ class _WorkerCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
               WorkerProfilePhoto(photoUrl: photoUrl, size: 76),
               const SizedBox(width: AppSpacing.md),
@@ -587,43 +604,40 @@ class _WorkerCard extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Wrap(
-                      spacing: AppSpacing.md,
-                      runSpacing: AppSpacing.xs,
+                      spacing: AppSpacing.xs,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            PriceText(
-                              worker.expectedDailySalaryPaise,
-                              style: text.titleMedium?.copyWith(
-                                color: colors.primary,
-                              ),
-                            ),
-                            Text(
-                              ' / day',
-                              style: text.bodyMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+                        PriceText(
+                          worker.expectedDailySalaryPaise,
+                          style: text.titleMedium?.copyWith(
+                            color: colors.primary,
+                          ),
                         ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Icon(
-                              Icons.check_circle_outline,
-                              size: 16,
+                        Text(
+                          '/ day',
+                          style: text.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.check_circle_outline,
+                          size: 16,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            'Available',
+                            style: text.labelMedium?.copyWith(
                               color: colors.primary,
                             ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Text(
-                              'Available',
-                              style: text.labelMedium?.copyWith(
-                                color: colors.primary,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ],
                     ),

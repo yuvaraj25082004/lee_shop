@@ -334,4 +334,70 @@ void main() {
     expect(find.text('Booking Details'), findsOneWidget);
     expect(repo.getBookingCalls, 0);
   });
+
+  testWidgets('customer sees next step, price breakdown and activity', (
+    WidgetTester tester,
+  ) async {
+    final FakeWorkerHiringRepository repo = FakeWorkerHiringRepository(
+      bookings: <WorkBookingModel>[fakeBooking()],
+    );
+    await _pumpDetail(tester, repo);
+
+    expect(find.byKey(const Key('booking_next_step')), findsOneWidget);
+    expect(find.text('Next step'), findsOneWidget);
+    expect(
+      find.textContaining('You can cancel this request while it is pending.'),
+      findsOneWidget,
+    );
+    expect(find.text('Price breakdown'), findsOneWidget);
+    expect(find.byKey(const Key('booking_price_card')), findsOneWidget);
+    expect(find.text('Number of days'), findsOneWidget);
+    expect(find.byKey(const Key('booking_activity_card')), findsOneWidget);
+    expect(find.text('Request sent'), findsOneWidget);
+    expect(find.text('Last updated'), findsOneWidget);
+  });
+
+  testWidgets('worker sees role-specific guidance for a pending request', (
+    WidgetTester tester,
+  ) async {
+    final FakeWorkerHiringRepository repo = FakeWorkerHiringRepository(
+      currentUserId: 'worker_user_w1',
+      bookings: <WorkBookingModel>[fakeBooking()],
+    );
+    await _pumpDetail(tester, repo);
+
+    expect(
+      find.text('Accept to confirm this job, or reject it with a reason.'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('choose one action. These steps cannot be undone'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('booking detail fits a narrow phone width without overflow', (
+    WidgetTester tester,
+  ) async {
+    final FakeWorkerHiringRepository repo = FakeWorkerHiringRepository(
+      bookings: <WorkBookingModel>[
+        fakeBooking(additionalInstructions: 'Bring ladder.'),
+      ],
+    );
+    await _pumpDetail(tester, repo);
+
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('booking_actions_card')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('booking_actions_card')), findsOneWidget);
+  });
 }

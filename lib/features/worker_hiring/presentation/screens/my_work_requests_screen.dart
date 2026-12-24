@@ -98,19 +98,35 @@ class _MyWorkRequestsScreenState extends ConsumerState<MyWorkRequestsScreen> {
         ),
         data: (List<WorkBookingListItem> items) {
           if (items.isEmpty) {
-            return EmptyState(
-              key: const Key('my_work_requests_empty'),
-              icon: Icons.assignment_ind_outlined,
-              title: 'No work requests yet',
-              message:
-                  'When a customer hires you, their request will appear here '
-                  'for you to accept or reject.',
-              action: AppButton(
-                key: const Key('my_work_requests_register'),
-                label: 'Register as Worker',
-                icon: Icons.badge_outlined,
-                expand: false,
-                onPressed: () => context.push(AppRoutes.workHireRegister),
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                key: const Key('my_work_requests_empty_list'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.xl,
+                ),
+                children: <Widget>[
+                  const SizedBox(height: AppSpacing.lg),
+                  EmptyState(
+                    key: const Key('my_work_requests_empty'),
+                    icon: Icons.assignment_ind_outlined,
+                    title: 'No work requests yet',
+                    message:
+                        'When a customer hires you, their request will appear '
+                        'here for you to accept or reject.',
+                    action: AppButton(
+                      key: const Key('my_work_requests_register'),
+                      label: 'Register as Worker',
+                      icon: Icons.badge_outlined,
+                      expand: false,
+                      onPressed: () => context.push(AppRoutes.workHireRegister),
+                    ),
+                  ),
+                ],
               ),
             );
           }
@@ -121,7 +137,12 @@ class _MyWorkRequestsScreenState extends ConsumerState<MyWorkRequestsScreen> {
             child: ListView(
               key: const Key('my_work_requests_list'),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.xl,
+              ),
               children: <Widget>[
                 Text(
                   'Accept or reject new requests, then update progress and '

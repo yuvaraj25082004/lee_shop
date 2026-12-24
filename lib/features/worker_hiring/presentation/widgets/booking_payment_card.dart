@@ -201,19 +201,33 @@ class _BookingPaymentCardState extends ConsumerState<BookingPaymentCard> {
     final String description = pending
         ? _pendingDescription(payment)
         : payment.status.description;
+    final String? pendingHelp = pending ? _pendingHelp(payment) : null;
     final DateTime? receivedAt = payment.receivedAt;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
             Expanded(child: Text('Payment', style: text.titleMedium)),
             const SizedBox(width: AppSpacing.sm),
             _PaymentStatusBadge(
               key: const Key('payment_status'),
               status: payment.status,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            SizedBox(
+              width: 32,
+              height: 32,
+              child: IconButton(
+                key: const Key('payment_refresh_button'),
+                padding: EdgeInsets.zero,
+                iconSize: 20,
+                tooltip: 'Refresh payment',
+                icon: const Icon(Icons.refresh),
+                onPressed: _busy ? null : _refresh,
+              ),
             ),
           ],
         ),
@@ -223,7 +237,40 @@ class _BookingPaymentCardState extends ConsumerState<BookingPaymentCard> {
           key: const Key('payment_status_description'),
           style: text.bodyMedium,
         ),
+        if (pendingHelp != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.sm),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(
+                  payment.paymentMethod == WorkerPaymentMethod.upi
+                      ? Icons.qr_code_2_outlined
+                      : Icons.payments_outlined,
+                  size: 18,
+                  color: colors.primary,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    pendingHelp,
+                    key: const Key('payment_help_note'),
+                    style: text.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.md),
+        const Divider(height: 1),
+        const SizedBox(height: AppSpacing.sm),
         _PaymentInfoRow(
           label: 'Amount',
           child: PriceText(
@@ -284,7 +331,7 @@ class _BookingPaymentCardState extends ConsumerState<BookingPaymentCard> {
             onPressed: _busy ? null : () => _onMarkReceived(payment),
           ),
         ],
-        if (_actionError != null && pending) ...<Widget>[
+        if (_actionError != null) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           Text(
             _actionError!,
@@ -310,6 +357,25 @@ class _BookingPaymentCardState extends ConsumerState<BookingPaymentCard> {
       return '$methodCopy The worker will mark it as received once paid.';
     }
     return WorkerPaymentStatus.pending.description;
+  }
+
+  String? _pendingHelp(WorkPaymentModel payment) {
+    if (payment.isWorker(widget.currentUserId)) {
+      return 'Only mark this as received after confirming the full amount. '
+          'Receipt facts cannot be changed later.';
+    }
+    if (payment.isCustomer(widget.currentUserId)) {
+      return switch (payment.paymentMethod) {
+        WorkerPaymentMethod.cash =>
+          'Hand the cash to the worker directly. They record receipt in the '
+              'app after you pay.',
+        WorkerPaymentMethod.upi =>
+          'Send the payment to the worker by UPI. Keep your transaction '
+              'reference until they record receipt.',
+        WorkerPaymentMethod.unknown => null,
+      };
+    }
+    return null;
   }
 }
 
@@ -377,20 +443,20 @@ class _PaymentInfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs + 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           SizedBox(
-            width: 124,
+            width: 116,
             child: Text(
               label,
-              style: text.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             ),
           ),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(child: child),
         ],
       ),

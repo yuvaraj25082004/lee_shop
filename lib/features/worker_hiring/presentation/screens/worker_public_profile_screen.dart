@@ -65,6 +65,16 @@ class WorkerPublicProfileScreen extends ConsumerWidget {
     final AsyncValue<WorkerProfileModel?> myProfile = ref.watch(
       myWorkerProfileProvider,
     );
+
+    Future<void> refresh() async {
+      ref.invalidate(publicWorkerProfileProvider(workerId));
+      try {
+        await ref.read(publicWorkerProfileProvider(workerId).future);
+      } catch (_) {
+        // The error state is rendered from the provider's AsyncValue.
+      }
+    }
+
     return Scaffold(
       appBar: _ProfileAppBar(
         onRefresh: () => ref.invalidate(publicWorkerProfileProvider(workerId)),
@@ -105,6 +115,7 @@ class WorkerPublicProfileScreen extends ConsumerWidget {
             worker: worker,
             photoUrl: _photoUrlFor(repo, worker),
             isOwnProfile: myProfile.value?.id == worker.id,
+            onRefresh: refresh,
           );
         },
       ),
@@ -151,11 +162,13 @@ class _ProfileBody extends StatelessWidget {
     required this.worker,
     required this.photoUrl,
     required this.isOwnProfile,
+    required this.onRefresh,
   });
 
   final PublicWorkerProfileModel worker;
   final String? photoUrl;
   final bool isOwnProfile;
+  final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -170,111 +183,141 @@ class _ProfileBody extends StatelessWidget {
         : worker.additionalSkills.join(', ');
     final bool canHire = worker.isPubliclyAvailable && !isOwnProfile;
 
-    return ListView(
-      key: const Key('worker_profile_body'),
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      children: <Widget>[
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              children: <Widget>[
-                WorkerProfilePhoto(photoUrl: photoUrl, size: 112),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  worker.fullName,
-                  textAlign: TextAlign.center,
-                  style: text.titleLarge,
-                ),
-                if (worker.isVerified) ...<Widget>[
-                  const SizedBox(height: AppSpacing.sm),
-                  const WorkerVerifiedBadge(),
-                ],
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  worker.primarySkill,
-                  textAlign: TextAlign.center,
-                  style: text.titleMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(
+        key: const Key('worker_profile_body'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
+        children: <Widget>[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                children: <Widget>[
+                  WorkerProfilePhoto(photoUrl: photoUrl, size: 112),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    worker.fullName,
+                    textAlign: TextAlign.center,
+                    style: text.titleLarge,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    PriceText(
-                      worker.expectedDailySalaryPaise,
-                      style: text.titleLarge?.copyWith(color: colors.primary),
-                    ),
-                    Text(
-                      ' / day',
-                      style: text.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
+                  if (worker.isVerified) ...<Widget>[
+                    const SizedBox(height: AppSpacing.sm),
+                    const WorkerVerifiedBadge(),
                   ],
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    worker.primarySkill,
+                    textAlign: TextAlign.center,
+                    style: text.titleMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      PriceText(
+                        worker.expectedDailySalaryPaise,
+                        style: text.titleLarge?.copyWith(color: colors.primary),
+                      ),
+                      Text(
+                        ' / day',
+                        style: text.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Details', style: text.titleMedium),
-                const SizedBox(height: AppSpacing.sm),
-                _DetailRow(label: 'Primary skill', value: worker.primarySkill),
-                _DetailRow(label: 'Additional skills', value: additional),
-                _DetailRow(
-                  label: 'Daily salary',
-                  value:
-                      '${Money.formatPaise(worker.expectedDailySalaryPaise)} / day',
-                ),
-                _DetailRow(label: 'Work location', value: worker.workLocation),
-                _DetailRow(label: 'Experience', value: experience),
-                _DetailRow(
-                  label: 'Availability',
-                  value: worker.isAvailable
-                      ? 'Available for work'
-                      : 'Currently unavailable',
-                ),
-              ],
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('Details', style: text.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  _DetailRow(
+                    label: 'Primary skill',
+                    value: worker.primarySkill,
+                  ),
+                  _DetailRow(label: 'Additional skills', value: additional),
+                  _DetailRow(
+                    label: 'Daily salary',
+                    value:
+                        '${Money.formatPaise(worker.expectedDailySalaryPaise)} / day',
+                  ),
+                  _DetailRow(
+                    label: 'Work location',
+                    value: worker.workLocation,
+                  ),
+                  _DetailRow(label: 'Experience', value: experience),
+                  _DetailRow(
+                    label: 'Availability',
+                    value: worker.isAvailable
+                        ? 'Available for work'
+                        : 'Currently unavailable',
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('About', style: text.titleMedium),
-                const SizedBox(height: AppSpacing.sm),
-                Text(worker.description, style: text.bodyMedium),
-              ],
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('About', style: text.titleMedium),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(worker.description, style: text.bodyMedium),
+                ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        AppButton(
-          key: const Key('worker_hire_button'),
-          label: isOwnProfile
-              ? 'This is your worker profile'
-              : canHire
-              ? 'Hire this worker'
-              : 'Currently unavailable',
-          icon: Icons.handshake_outlined,
-          onPressed: canHire
-              ? () => context.push(AppRoutes.workHireHireWorkerPath(worker.id))
-              : null,
-        ),
-        const SizedBox(height: AppSpacing.xl),
-      ],
+          const SizedBox(height: AppSpacing.lg),
+          AppButton(
+            key: const Key('worker_hire_button'),
+            label: isOwnProfile
+                ? 'This is your worker profile'
+                : canHire
+                ? 'Hire this worker'
+                : 'Currently unavailable',
+            icon: Icons.handshake_outlined,
+            onPressed: canHire
+                ? () =>
+                      context.push(AppRoutes.workHireHireWorkerPath(worker.id))
+                : null,
+          ),
+          if (isOwnProfile) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Manage your details from Register as Worker.',
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ] else if (!worker.isPubliclyAvailable) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'This worker is not accepting new hire requests right now.',
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -288,20 +331,20 @@ class _DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs + 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           SizedBox(
-            width: 124,
+            width: 116,
             child: Text(
               label,
-              style: text.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             ),
           ),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(child: Text(value, style: text.bodyMedium)),
         ],
       ),
